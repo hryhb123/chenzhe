@@ -13,13 +13,13 @@ import androidx.appcompat.app.AppCompatActivity;
 import androidx.appcompat.widget.Toolbar;
 import androidx.lifecycle.ViewModelProvider;
 
-import com.bumptech.glide.Glide;
 import com.chenzhe.movietracker.R;
 import com.chenzhe.movietracker.data.local.entity.RatingEntity;
 import com.chenzhe.movietracker.data.model.Genre;
 import com.chenzhe.movietracker.data.model.MovieDetail;
 import com.chenzhe.movietracker.ui.common.UiState;
 import com.chenzhe.movietracker.ui.watchlist.WatchlistActivity;
+import com.chenzhe.movietracker.util.ImageLoader;
 import com.chenzhe.movietracker.util.InsetsHelper;
 import com.chenzhe.movietracker.util.PosterUrls;
 import com.google.android.material.button.MaterialButton;
@@ -252,12 +252,7 @@ public class MovieDetailActivity extends AppCompatActivity {
                 ? detail.getBackdropPath()
                 : detail.getPosterPath());
         placeholderView.setVisibility(imageUrl == null ? View.VISIBLE : View.GONE);
-        Glide.with(backdropView)
-                .load(imageUrl)
-                .placeholder(R.drawable.bg_poster_placeholder)
-                .error(R.drawable.bg_poster_placeholder)
-                .centerCrop()
-                .into(backdropView);
+        ImageLoader.load(backdropView, imageUrl);
     }
 
     /** 拼装「年份 · 时长 · 评分」这类元信息。 */

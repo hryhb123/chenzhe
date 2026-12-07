@@ -11,9 +11,9 @@ import androidx.recyclerview.widget.DiffUtil;
 import androidx.recyclerview.widget.ListAdapter;
 import androidx.recyclerview.widget.RecyclerView;
 
-import com.bumptech.glide.Glide;
 import com.chenzhe.movietracker.R;
 import com.chenzhe.movietracker.data.model.Movie;
+import com.chenzhe.movietracker.util.ImageLoader;
 import com.chenzhe.movietracker.util.PosterUrls;
 
 import java.util.Locale;
@@ -23,7 +23,8 @@ import java.util.Objects;
  * 影视列表适配器（2 列网格：海报 + 标题 + 年份/评分）。
  * <p>
  * 继承 {@link ListAdapter}，用 DiffUtil 做最小化刷新，避免 notifyDataSetChanged 造成
- * 整屏重绘与图片闪烁。
+ * 整屏重绘与图片闪烁；海报统一交给 {@link ImageLoader} 加载（占位 / 错误图、磁盘缓存、
+ * 生命周期绑定都在那里处理）。
  */
 public class MovieAdapter extends ListAdapter<Movie, MovieAdapter.MovieViewHolder> {
 
@@ -74,6 +75,18 @@ public class MovieAdapter extends ListAdapter<Movie, MovieAdapter.MovieViewHolde
         });
     }
 
+    /**
+     * 让 Glide 取消这个 ViewHolder 上还没完成的图片请求。
+     * <p>
+     * ListAdapter 在 setHasStableIds(false) 下复用 ViewHolder 时，Glide 会自动取消旧请求；
+     * 这里额外在回收时清一次，避免列表突然清空 / 页面退出时仍有请求在飞。
+     */
+    @Override
+    public void onViewRecycled(@NonNull MovieViewHolder holder) {
+        super.onViewRecycled(holder);
+        holder.release();
+    }
+
     static class MovieViewHolder extends RecyclerView.ViewHolder {
 
         private final ImageView posterView;
@@ -101,14 +114,14 @@ public class MovieAdapter extends ListAdapter<Movie, MovieAdapter.MovieViewHolde
             metaView.setText(String.format(Locale.CHINA, "%s · %s", year, rating));
 
             String posterUrl = PosterUrls.poster(movie.getPosterPath());
-            // 没有海报（示例数据）时显示占位图标；有海报时隐藏，避免盖住真实图片
+            // 示例数据没有海报路径：直接显示居中的电影图标覆盖层
             posterPlaceholderView.setVisibility(posterUrl == null ? View.VISIBLE : View.GONE);
-            Glide.with(posterView)
-                    .load(posterUrl)
-                    .placeholder(R.drawable.bg_poster_placeholder)
-                    .error(R.drawable.bg_poster_placeholder)
-                    .centerCrop()
-                    .into(posterView);
+            ImageLoader.load(posterView, posterUrl);
+        }
+
+        /** 回收时释放强制转换的图片引用，减少内存占用。 */
+        void release() {
+            ImageLoader.clear(posterView);
         }
     }
 }

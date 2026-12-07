@@ -14,7 +14,8 @@
 | 1 | 工程骨架 + 依赖锁定 + 首页占位（可编译运行） | ✅ |
 | 2 | 接入 TMDb：网络层 + 影视列表页 + 详情页（MVVM） | ✅ |
 | 3 | Room 数据库 + 我的看单 + 评分 | ✅ |
-| 4 | 搜索 / 桌面小组件 / 通知提醒 | ⏳ 待接入 |
+| 4 | Glide 统一图片入口 + 磁盘缓存 + 断网可显示缓存海报 | ✅ |
+| 5 | 搜索 / 桌面小组件 / 通知提醒 | ⏳ 待接入 |
 
 ## TMDb API Key 申请与配置
 
@@ -75,6 +76,46 @@ Repository 层（MovieRepository 网络 / WatchlistRepository 本地）
 - 写操作（加入/移出看单、打分）走 `WatchlistRepository` 的单线程 `ExecutorService`，保证按顺序落库、不占主线程。
 - 读操作由 DAO 直接返回 `LiveData<List<...>>`，Room 在主线程推送结果，UI 只负责渲染。
 - 页面通过 `ViewModel + LiveData` 观察数据，任何一端增删改都会自动刷新另一端（例如在看单页移出后，详情页按钮同步变回「加入看单」）。
+
+## 图片加载（Glide，步骤 4）
+
+全应用只有 **一个**图片入口：`util/ImageLoader`。列表页、详情页、看单页都调用它，不再各自写 Glide 链式调用。
+
+```java
+ImageLoader.load(imageView, url);          // 不需要回调
+ImageLoader.load(imageView, url, callback); // 需要同步附属视图时
+ImageLoader.clear(imageView);               // ViewHolder 回收时释放
+```
+
+| 关注点 | 做法 |
+| --- | --- |
+| 占位图 | `bg_poster_placeholder`（浅灰底），加载中显示 |
+| 错误图 | `bg_poster_error`（浅灰底 + 居中破图图标），加载失败 / 断网未缓存时显示 |
+| 地址为空 | 不发起请求，直接显示占位图（示例数据没有海报路径时就是这种情况） |
+| 生命周期绑定 | `Glide.with(imageView)` 沿 View 找到宿主 Activity，页面销毁自动取消请求；宿主已销毁时直接跳过加载 |
+| 回收复用 | Adapter 的 `onViewRecycled` 调 `ImageLoader.clear()`，快速滚动不堆积请求、不把图错绑到复用的 ViewHolder 上 |
+| 磁盘缓存 | `MovieTrackerGlideModule` 里配置：应用私有 `cacheDir/image_cache`，上限 250MB |
+| 内存缓存 | 按可用内存重新计算上限（约 20%），命中率高、解码少 |
+
+**断网行为**：Glide 先查内存、再查磁盘缓存，命中就直接显示（不依赖网络）；未命中的才走错误图。
+所以只要之前联网看过一遍列表，断网后海报依然完整——未缓存的那些显示错误图，不会崩溃、不会白屏。
+
+**尺寸拼装**：`util/PosterUrls` 统一拼 TMDb 图片地址，按用途选尺寸——列表 `w342`、看单缩略图 `w185`、详情大图 `w780`，
+另提供 `PosterUrls.poster(path, "w500")` 这类任意尺寸重载，避免在 UI 层拼接字符串。
+
+**踩坑记录：`@GlideModule` 注解必须显式 import**
+
+`@GlideModule` 注解类在 Glide 主库里就有，源码里必须 `import com.bumptech.glide.annotation.GlideModule`，
+漏掉这行会报「找不到符号: 类 GlideModule」。`glide-compiler`（annotationProcessor）负责的是编译期扫描该注解、
+生成注册代码，不负责提供注解类本身。本项目只用 `Glide.get(context)` 入口，不生成 `GlideApp`，够用。
+
+```java
+import com.bumptech.glide.annotation.GlideModule;
+import com.bumptech.glide.module.AppGlideModule;
+
+@GlideModule
+public final class MovieTrackerGlideModule extends AppGlideModule { ... }
+```
 
 **踩坑记录：不要用 `@Insert(OnConflictStrategy.REPLACE)` 写有外键的父表**
 

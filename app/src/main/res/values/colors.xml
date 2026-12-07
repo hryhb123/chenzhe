@@ -14,4 +14,7 @@
     <color name="mock_notice_text">#FF8A5A00</color>
     <color name="divider">#FFE6E6EC</color>
     <color name="score_accent">#FFF5A623</color>
+
+    <!-- 图片加载失败时的错误图图标色 -->
+    <color name="poster_error_icon">#FF9AA0AE</color>
 </resources>

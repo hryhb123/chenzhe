@@ -11,10 +11,10 @@ import androidx.recyclerview.widget.DiffUtil;
 import androidx.recyclerview.widget.ListAdapter;
 import androidx.recyclerview.widget.RecyclerView;
 
-import com.bumptech.glide.Glide;
 import com.chenzhe.movietracker.R;
 import com.chenzhe.movietracker.data.model.Movie;
 import com.chenzhe.movietracker.data.repository.WatchlistRepository;
+import com.chenzhe.movietracker.util.ImageLoader;
 import com.chenzhe.movietracker.util.PosterUrls;
 import com.google.android.material.button.MaterialButton;
 
@@ -22,6 +22,8 @@ import java.util.Locale;
 
 /**
  * 我的看单列表适配器：一行一部影视，展示海报、标题、年份、我的评分，并提供「移出」按钮。
+ * <p>
+ * 海报走统一的 {@link ImageLoader}，与列表页共用同一份 Glide 内存/磁盘缓存。
  */
 public class WatchlistAdapter extends ListAdapter<WatchlistRepository.Entry,
         WatchlistAdapter.EntryViewHolder> {
@@ -73,6 +75,12 @@ public class WatchlistAdapter extends ListAdapter<WatchlistRepository.Entry,
         holder.bind(getItem(position), listener);
     }
 
+    @Override
+    public void onViewRecycled(@NonNull EntryViewHolder holder) {
+        super.onViewRecycled(holder);
+        holder.release();
+    }
+
     static class EntryViewHolder extends RecyclerView.ViewHolder {
 
         private final ImageView posterView;
@@ -109,17 +117,16 @@ public class WatchlistAdapter extends ListAdapter<WatchlistRepository.Entry,
                         entry.myScore));
             }
 
-            String posterUrl = PosterUrls.poster(movie.getPosterPath());
+            String posterUrl = PosterUrls.posterThumb(movie.getPosterPath());
             posterPlaceholder.setVisibility(posterUrl == null ? View.VISIBLE : View.GONE);
-            Glide.with(posterView)
-                    .load(posterUrl)
-                    .placeholder(R.drawable.bg_poster_placeholder)
-                    .error(R.drawable.bg_poster_placeholder)
-                    .centerCrop()
-                    .into(posterView);
+            ImageLoader.load(posterView, posterUrl);
 
             itemView.setOnClickListener(v -> listener.onEntryClick(movie));
             removeButton.setOnClickListener(v -> listener.onRemoveClick(movie));
+        }
+
+        void release() {
+            ImageLoader.clear(posterView);
         }
     }
 }
