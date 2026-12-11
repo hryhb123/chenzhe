@@ -54,4 +54,23 @@
     <string name="watchlist_remove">移出</string>
     <string name="watchlist_my_score">我的评分 %1$d 分</string>
     <string name="watchlist_not_rated">未评分</string>
+
+    <!-- 上映提醒（WorkManager + 通知） -->
+    <string name="reminder_channel_name">上映提醒</string>
+    <string name="reminder_channel_desc">影视上映前一天到点时发的提醒通知</string>
+    <string name="detail_add_reminder">设置上映提醒</string>
+    <string name="detail_remove_reminder">关闭上映提醒</string>
+    <string name="reminder_hint_default">将在上映前一天上午 9:00 提醒</string>
+    <string name="reminder_hint_time">将于 %1$s 提醒</string>
+    <string name="reminder_hint_due_soon">已到提醒时间，等待后台任务发送（≤15 分钟）</string>
+    <string name="reminder_warn_no_permission">未开启通知权限，提醒无法送达（App 其他功能不受影响）；点按钮可重新授权</string>
+    <string name="reminder_error_no_date">该影视没有上映日期，无法设置提醒</string>
+    <string name="toast_reminder_on">已设置上映提醒</string>
+    <string name="toast_reminder_off">已关闭上映提醒</string>
+    <string name="reminder_notify_title">《%1$s》上映提醒</string>
+    <string name="reminder_text_advance_on">%1$s 上映，提前一天记得安排</string>
+    <string name="reminder_text_advance">即将上映，记得安排</string>
+    <string name="reminder_text_today">今天上映，记得安排</string>
+    <string name="reminder_text_released_on">%1$s 已上映，现在就能看</string>
+    <string name="reminder_text_released">已上映，现在就能看</string>
 </resources>

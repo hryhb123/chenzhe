@@ -124,9 +124,10 @@ public interface MovieDao {
             + " ORDER BY r.updated_at DESC")
     LiveData<List<MovieWithRating>> observeRated();
 
-    /** 清理既不在看单、也没打分的影视缓存，避免数据库无限增长。 */
+    /** 清理既不在看单、也没打分、还没设提醒的影视缓存，避免数据库无限增长。 */
     @Query("DELETE FROM movies WHERE id NOT IN"
-            + " (SELECT movie_id FROM watchlist UNION SELECT movie_id FROM ratings)")
+            + " (SELECT movie_id FROM watchlist UNION SELECT movie_id FROM ratings"
+            + " UNION SELECT movie_id FROM reminders)")
     int deleteOrphans();
 
     /** 评分行（供详情页回显）。 */

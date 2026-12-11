@@ -15,7 +15,8 @@
 | 2 | 接入 TMDb：网络层 + 影视列表页 + 详情页（MVVM） | ✅ |
 | 3 | Room 数据库 + 我的看单 + 评分 | ✅ |
 | 4 | Glide 统一图片入口 + 磁盘缓存 + 断网可显示缓存海报 | ✅ |
-| 5 | 搜索 / 桌面小组件 / 通知提醒 | ⏳ 待接入 |
+| 5 | 上映提醒：Room 提醒表 + WorkManager 周期任务 + 通知 + 权限降级 | ✅ |
+| 6 | 搜索 / 桌面小组件 | ⏳ 待接入 |
 
 ## TMDb API Key 申请与配置
 
@@ -122,6 +123,45 @@ public final class MovieTrackerGlideModule extends AppGlideModule { ... }
 SQLite 的 `REPLACE` 实现是「先 DELETE 再 INSERT」，会触发子表 `ON DELETE CASCADE`，
 导致保存评分时把同一条影视的看单记录一起删掉。改用 Room 的 `@Upsert`（内部是 UPDATE + INSERT）解决。
 
+## 上映提醒（WorkManager + Notification，步骤 5）
+
+**数据表 `reminders`**（`ReminderEntity`，Room 版本 1→2）：
+
+| 列 | 含义 |
+| --- | --- |
+| `movie_id` | 主键，外键 → `movies`，`ON DELETE CASCADE`（删影视即删提醒） |
+| `release_date` / `remind_at` | 上映日期快照与计算出的提醒时刻（epoch millis） |
+| `enabled` | 开关；关闭只置 0 保留历史 |
+| `notified` | **去重标记**：发过通知置 1，重新开启时复位 0 |
+
+`deleteOrphans()` 的 UNION 已加入本表，清理孤儿缓存时提醒一并回收。
+
+**调度规则（`ReminderRules`，纯函数、可单测）**：提醒时刻取**上映前一天 09:00**；
+已过前一天但今天上映 → 今天 09:00；已上映/已逾期 → 立即补发；无有效上映日期 →
+拒绝设置并提示「该影视没有上映日期，无法设置提醒」。同一规则既用于写库，
+也用于 Worker 侧核对，保证「提前 1 天提醒」在代码里只有一处定义。
+
+**后台任务（`ReminderWorker` + `ReminderScheduler`）**：
+`enqueueUniquePeriodicWork("release-reminder-check", KEEP, PeriodicWorkRequest 15 分钟)`。
+每轮 `fetchDue(now)`（JOIN movies 取标题海报，WHERE `enabled=1 AND notified=0 AND remind_at<=now`），
+逐条发通知、**发送成功才置 `notified`**；无待提醒即快速返回。周期任务由系统按约束（网络/省电）择机执行，
+不强求秒级准点。
+
+**通知（`ReminderNotifier`）**：Android 8+ 通知渠道 `release_reminders`（IMPORTANCE_HIGH，
+在 `MovieTrackerApp.onCreate` 建渠道并保证任务已注册）；样式带影视名、上映日期与提示语，
+`largeIcon` 用 Glide `asBitmap` 同步取磁盘缓存海报（3 秒超时，失败降级为无图）；
+点击 PendingIntent（FLAG_IMMUTABLE，requestCode=movieId）直接跳对应详情页。
+
+**权限申请与降级（Android 13+）**：详情页点「设置上映提醒」时若
+`NotificationManagerCompat.areNotificationsEnabled()` 为 false，先拉起
+`POST_NOTIFICATIONS` 运行时授权；**拒绝后 App 一切功能照常**，仅提示条红字显示
+「未开启通知权限，提醒无法送达」；Worker 侧无权限时本轮不弹也不置 `notified`，
+用户日后在系统设置补授权，下一轮自动补发。开关已开时撤回权限同理（提示 + 暂停送达）。
+
+**入口与状态同步**：详情页按钮「设置上映提醒 / 关闭上映提醒」随 LiveData 翻转，
+提示行显示「将于 X月X日 09:00 提醒 / 已到提醒时间，等待后台任务送达 / 上映前一天 09:00 提醒」；
+「我的」页副标题展示待提醒数量（`observePendingCount`）。
+
 ## 目录结构
 
 ```
@@ -134,7 +174,8 @@ MovieTracker/
 │   │   │   ├── remote/                          # TMDbApi、TMDbClient、ApiConfig
 │   │   │   ├── mock/                            # 示例数据与场景开关
 │   │   │   ├── local/                           # Room：entity / dao / AppDatabase / MovieMapper
-│   │   │   └── repository/                      # MovieRepository（网络）、WatchlistRepository（本地）
+│   │   │   ├── repository/                      # MovieRepository（网络）、WatchlistRepository、ReminderRepository
+│   │   │   ├── reminder/                        # ReminderRules 调度规则、Worker、Scheduler、Notifier
 │   │   ├── ui/
 │   │   │   ├── common/UiState.java              # 统一页面状态
 │   │   │   ├── list/                            # 列表 ViewModel + Adapter

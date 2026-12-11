@@ -1,7 +1,10 @@
 package com.chenzhe.movietracker.ui.detail;
 
+import android.Manifest;
 import android.content.Context;
 import android.content.Intent;
+import android.content.pm.PackageManager;
+import android.os.Build;
 import android.os.Bundle;
 import android.text.TextUtils;
 import android.view.View;
@@ -9,12 +12,17 @@ import android.widget.ImageView;
 import android.widget.TextView;
 import android.widget.Toast;
 
+import androidx.activity.result.ActivityResultLauncher;
+import androidx.activity.result.contract.ActivityResultContracts;
 import androidx.appcompat.app.AppCompatActivity;
 import androidx.appcompat.widget.Toolbar;
+import androidx.core.app.NotificationManagerCompat;
+import androidx.core.content.ContextCompat;
 import androidx.lifecycle.ViewModelProvider;
 
 import com.chenzhe.movietracker.R;
 import com.chenzhe.movietracker.data.local.entity.RatingEntity;
+import com.chenzhe.movietracker.data.local.entity.ReminderEntity;
 import com.chenzhe.movietracker.data.model.Genre;
 import com.chenzhe.movietracker.data.model.MovieDetail;
 import com.chenzhe.movietracker.ui.common.UiState;
@@ -25,6 +33,8 @@ import com.chenzhe.movietracker.util.PosterUrls;
 import com.google.android.material.button.MaterialButton;
 import com.google.android.material.slider.Slider;
 
+import java.text.SimpleDateFormat;
+import java.util.Date;
 import java.util.List;
 import java.util.Locale;
 
@@ -66,9 +76,18 @@ public class MovieDetailActivity extends AppCompatActivity {
     private MaterialButton saveRatingButton;
     private MaterialButton clearRatingButton;
 
+    private MaterialButton reminderButton;
+    private TextView reminderHint;
+
     /** 最近一次成功渲染的详情，评分/看单操作需要它的完整信息才能写入数据库。 */
     private MovieDetail currentDetail;
     private boolean inWatchlist;
+
+    /** 当前影视的提醒行；null = 从未设置过。 */
+    private ReminderEntity currentReminder;
+
+    /** POST_NOTIFICATIONS 授权结果回调。 */
+    private ActivityResultLauncher<String> permissionLauncher;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -102,6 +121,32 @@ public class MovieDetailActivity extends AppCompatActivity {
         scoreSlider = findViewById(R.id.slider_score);
         saveRatingButton = findViewById(R.id.button_save_rating);
         clearRatingButton = findViewById(R.id.button_clear_rating);
+        reminderButton = findViewById(R.id.button_reminder);
+        reminderHint = findViewById(R.id.text_reminder_hint);
+
+        permissionLauncher = registerForActivityResult(
+                new ActivityResultContracts.RequestPermission(), granted -> {
+                    if (granted && currentDetail != null && !reminderEnabled()) {
+                        applyReminder(true);
+                    } else {
+                        // 拒绝也一切照常：只刷新提示文案，其他功能不受影响
+                        updateReminderUi();
+                    }
+                });
+
+        reminderButton.setOnClickListener(v -> {
+            if (currentDetail == null) {
+                return;
+            }
+            if (reminderEnabled() && notificationsAllowed()) {
+                applyReminder(false);   // 正常关闭
+            } else if (!reminderEnabled() && notificationsAllowed()) {
+                applyReminder(true);    // 正常开启
+            } else {
+                // 没通知权限（含开启后被撤回）：点击 = 尝试补授权
+                permissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS);
+            }
+        });
 
         watchlistButton.setOnClickListener(v -> {
             if (currentDetail == null) {
@@ -155,6 +200,12 @@ public class MovieDetailActivity extends AppCompatActivity {
         // 我的评分：评分变化后同步滑块与文字
         viewModel.getMyScore().observe(this, this::renderMyScore);
 
+        // 上映提醒：行数据一变（开启/关闭/重进）按钮与提示即时同步
+        viewModel.getReminder().observe(this, value -> {
+            currentReminder = value;
+            updateReminderUi();
+        });
+
         // 写库失败（极少见，如磁盘写满）时提示，不静默失败
         viewModel.getLastError().observe(this, message -> {
             if (message != null && !message.isEmpty()) {
@@ -173,6 +224,67 @@ public class MovieDetailActivity extends AppCompatActivity {
         super.onResume();
         // 从看单页返回时看单可能已被移出，按钮状态由 LiveData 自动纠正
         updateWatchlistButton();
+        // 从系统设置页返回时通知权限可能已变化，重算提示
+        updateReminderUi();
+    }
+
+    // ------------------------------------------------------------ 上映提醒
+
+    private boolean reminderEnabled() {
+        return currentReminder != null && currentReminder.isEnabled();
+    }
+
+    /** Android 13+ 的 POST_NOTIFICATIONS 与渠道开关的统一判断（同 ReminderNotifier.canPost）。 */
+    private boolean notificationsAllowed() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU
+                && ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS)
+                        != PackageManager.PERMISSION_GRANTED) {
+            return false;
+        }
+        return NotificationManagerCompat.from(this).areNotificationsEnabled();
+    }
+
+    private void applyReminder(boolean enable) {
+        if (currentDetail == null) {
+            return;
+        }
+        viewModel.setReminder(currentDetail, enable);
+        if (enable && currentDetail.getReleaseDate() != null) {
+            Toast.makeText(this, R.string.toast_reminder_on, Toast.LENGTH_SHORT).show();
+        } else if (!enable) {
+            Toast.makeText(this, R.string.toast_reminder_off, Toast.LENGTH_SHORT).show();
+        }
+        // 日期无效时仓库会推 lastError，这里不重复提示
+    }
+
+    private void updateReminderUi() {
+        if (reminderButton == null || reminderHint == null) {
+            return;
+        }
+        boolean enabled = reminderEnabled();
+        reminderButton.setText(enabled
+                ? R.string.detail_remove_reminder
+                : R.string.detail_add_reminder);
+
+        if (!notificationsAllowed()) {
+            // 权限降级提示：明确告知提醒无法送达，其余功能不受影响
+            reminderHint.setText(R.string.reminder_warn_no_permission);
+            reminderHint.setTextColor(ContextCompat.getColor(this, R.color.error_text));
+            return;
+        }
+        reminderHint.setTextColor(ContextCompat.getColor(this, R.color.text_secondary));
+        if (enabled) {
+            long remindAt = currentReminder.getRemindAt();
+            if (remindAt > System.currentTimeMillis()) {
+                String text = new SimpleDateFormat("M月d日 HH:mm", Locale.CHINA)
+                        .format(new Date(remindAt));
+                reminderHint.setText(getString(R.string.reminder_hint_time, text));
+            } else {
+                reminderHint.setText(R.string.reminder_hint_due_soon);
+            }
+        } else {
+            reminderHint.setText(R.string.reminder_hint_default);
+        }
     }
 
     private void updateWatchlistButton() {

@@ -4,7 +4,11 @@
     <!-- 后续联网拉取影视数据需要 -->
     <uses-permission android:name="android.permission.INTERNET" />
 
+    <!-- Android 13+ 发通知需要运行时权限；被拒时 App 其余功能不受影响 -->
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+
     <application
+        android:name=".MovieTrackerApp"
         android:allowBackup="true"
         android:icon="@mipmap/ic_launcher"
         android:label="@string/app_name"

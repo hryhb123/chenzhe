@@ -5,19 +5,22 @@ import android.app.Application;
 import androidx.annotation.NonNull;
 import androidx.lifecycle.AndroidViewModel;
 import androidx.lifecycle.LiveData;
+import androidx.lifecycle.MediatorLiveData;
 import androidx.lifecycle.MutableLiveData;
 
 import com.chenzhe.movietracker.data.local.MovieMapper;
+import com.chenzhe.movietracker.data.local.entity.ReminderEntity;
 import com.chenzhe.movietracker.data.model.MovieDetail;
 import com.chenzhe.movietracker.data.repository.MovieRepository;
+import com.chenzhe.movietracker.data.repository.ReminderRepository;
 import com.chenzhe.movietracker.data.repository.WatchlistRepository;
 import com.chenzhe.movietracker.ui.common.UiState;
 
 /**
- * 详情页 ViewModel：网络详情 + 本地看单/评分状态。
+ * 详情页 ViewModel：网络详情 + 本地看单/评分/上映提醒状态。
  * <p>
  * 详情数据来自 {@link MovieRepository}（子线程请求），
- * 看单与评分状态来自 {@link WatchlistRepository} 的 Room LiveData，
+ * 看单、评分与提醒状态来自 Room LiveData，
  * 任何一处变化都会自动推送到界面，不需要手动调用刷新。
  */
 public class MovieDetailViewModel extends AndroidViewModel {
@@ -36,6 +39,7 @@ public class MovieDetailViewModel extends AndroidViewModel {
     private int loadedId = -1;
 
     private final WatchlistRepository watchlistRepository;
+    private final ReminderRepository reminderRepository;
 
     /** 是否在「想看」看单中；首次查询完成前为 null。 */
     private LiveData<Boolean> inWatchlist;
@@ -43,9 +47,26 @@ public class MovieDetailViewModel extends AndroidViewModel {
     /** 我的评分；没打分为 null。 */
     private LiveData<Integer> myScore;
 
+    /** 上映提醒行；从未设置过时为 null。 */
+    private LiveData<ReminderEntity> reminder;
+
+    /** 两个仓库的错误统一并到一个流，界面只需观察一处。 */
+    private final MediatorLiveData<String> mergedError = new MediatorLiveData<>();
+
     public MovieDetailViewModel(@NonNull Application application) {
         super(application);
         this.watchlistRepository = WatchlistRepository.get(application);
+        this.reminderRepository = ReminderRepository.get(application);
+        mergedError.addSource(watchlistRepository.getLastError(), v -> {
+            if (v != null) {
+                mergedError.setValue(v);
+            }
+        });
+        mergedError.addSource(reminderRepository.getLastError(), v -> {
+            if (v != null) {
+                mergedError.setValue(v);
+            }
+        });
     }
 
     public LiveData<UiState<MovieDetail>> getState() {
@@ -81,14 +102,16 @@ public class MovieDetailViewModel extends AndroidViewModel {
 
     // ------------------------------------------------------------ 看单与评分
 
-    /** 绑定某部影视的本地状态（看单 + 我的评分），进行一次性观察。 */
+    /** 绑定某部影视的本地状态（看单 + 我的评分 + 上映提醒），进行一次性观察。 */
     public void bindLocalState(int movieId) {
-        if (movieId == boundMovieId && inWatchlist != null && myScore != null) {
+        if (movieId == boundMovieId && inWatchlist != null && myScore != null
+                && reminder != null) {
             return;
         }
         boundMovieId = movieId;
         inWatchlist = watchlistRepository.observeInWatchlist(movieId);
         myScore = watchlistRepository.observeMyScore(movieId);
+        reminder = reminderRepository.observeReminder(movieId);
     }
 
     public LiveData<Boolean> getInWatchlist() {
@@ -99,12 +122,25 @@ public class MovieDetailViewModel extends AndroidViewModel {
         return myScore;
     }
 
+    public LiveData<ReminderEntity> getReminder() {
+        return reminder;
+    }
+
     public LiveData<String> getLastError() {
-        return watchlistRepository.getLastError();
+        return mergedError;
     }
 
     public void clearError() {
         watchlistRepository.clearError();
+        mergedError.setValue(null);
+    }
+
+    /** 「设置 / 关闭上映提醒」：规则计算与写库都在仓库子线程，同时注册周期任务。 */
+    public void setReminder(MovieDetail detail, boolean enable) {
+        if (detail == null) {
+            return;
+        }
+        reminderRepository.setReminder(getApplication(), detail, enable);
     }
 
     /** 「加入 / 移出看单」：写入在仓库的子线程队列中执行。 */
