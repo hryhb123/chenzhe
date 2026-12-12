@@ -1,6 +1,7 @@
 package com.chenzhe.movietracker.data.local.dao;
 
 import androidx.lifecycle.LiveData;
+import androidx.room.ColumnInfo;
 import androidx.room.Dao;
 import androidx.room.Insert;
 import androidx.room.OnConflictStrategy;
@@ -25,4 +26,25 @@ public interface RatingDao {
 
     @Query("SELECT * FROM ratings WHERE movie_id = :movieId LIMIT 1")
     RatingEntity findByMovieId(int movieId);
+
+    /** 小组件用：最近一次打分的影视 + 分数（按打分时间倒序取第一条）。 */
+    @Query("SELECT r.movie_id AS movieId, m.title AS title, m.poster_path AS posterPath,"
+            + " r.score AS score FROM ratings r INNER JOIN movies m ON m.id = r.movie_id"
+            + " ORDER BY r.updated_at DESC LIMIT 1")
+    LatestRating fetchLatestWithMovie();
+
+    /** fetchLatestWithMovie 的返回行。 */
+    class LatestRating {
+        @ColumnInfo(name = "movieId")
+        public int movieId;
+
+        @ColumnInfo(name = "title")
+        public String title;
+
+        @ColumnInfo(name = "posterPath")
+        public String posterPath;
+
+        @ColumnInfo(name = "score")
+        public int score;
+    }
 }

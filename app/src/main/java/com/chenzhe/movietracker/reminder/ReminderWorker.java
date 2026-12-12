@@ -59,6 +59,10 @@ public class ReminderWorker extends Worker {
             }
         }
         Log.i(TAG, "reminder pass done: " + sent + "/" + due.size() + " posted");
+        if (sent > 0) {
+            // 已提醒状态变了，小组件胶囊要跟着刷
+            com.chenzhe.movietracker.widget.WidgetRenderer.scheduleRefresh(appContext);
+        }
         return Result.success();
     }
 }

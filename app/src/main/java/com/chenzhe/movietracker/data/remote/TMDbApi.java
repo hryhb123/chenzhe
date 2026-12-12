@@ -11,10 +11,11 @@ import retrofit2.http.Query;
 /**
  * TMDb v3 接口定义（Retrofit 动态代理生成实现）。
  * <p>
- * 只声明本课设用到的两个接口：
+ * 只声明本课设用到的三个接口：
  * <ul>
  *     <li>{@code GET /movie/popular}：热门影视列表（分页）</li>
  *     <li>{@code GET /movie/{movie_id}}：影视详情</li>
+ *     <li>{@code GET /search/movie}：按关键词搜索影视（分页）</li>
  * </ul>
  * 返回 {@link Call} 而不是响应体，便于在 ViewModel 销毁时取消请求，避免回调泄漏。
  */
@@ -24,6 +25,13 @@ public interface TMDbApi {
     Call<MovieListResponse> getPopularMovies(
             @Query("api_key") String apiKey,
             @Query("language") String language,
+            @Query("page") int page);
+
+    @GET("search/movie")
+    Call<MovieListResponse> searchMovies(
+            @Query("api_key") String apiKey,
+            @Query("language") String language,
+            @Query("query") String query,
             @Query("page") int page);
 
     @GET("movie/{movie_id}")

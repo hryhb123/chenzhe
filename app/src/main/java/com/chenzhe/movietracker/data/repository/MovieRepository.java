@@ -11,8 +11,10 @@ import com.chenzhe.movietracker.data.remote.ApiConfig;
 import com.chenzhe.movietracker.data.remote.TMDbClient;
 
 import java.io.IOException;
+import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
+import java.util.Locale;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
@@ -66,8 +68,31 @@ public final class MovieRepository {
         if (!ApiConfig.hasApiKey()) {
             return loadMockPopular(callback);
         }
-        Call<MovieListResponse> call = TMDbClient.api()
-                .getPopularMovies(ApiConfig.API_KEY, ApiConfig.LANGUAGE, 1);
+        return enqueueListCall(TMDbClient.api()
+                .getPopularMovies(ApiConfig.API_KEY, ApiConfig.LANGUAGE, 1), callback);
+    }
+
+    /**
+     * 按关键词搜索影视（{@code GET /search/movie}，取第一页）。
+     * 未配置 Key 时在内置示例数据里做标题子串匹配，mock 演示同样可用。
+     *
+     * @return 可用于取消本次请求的句柄
+     */
+    public Handle loadSearchResults(String keyword, ResultCallback<List<Movie>> callback) {
+        if (keyword == null || keyword.trim().isEmpty()) {
+            callback.onSuccess(Collections.emptyList());
+            return () -> { };
+        }
+        if (!ApiConfig.hasApiKey()) {
+            return loadMockSearch(keyword.trim(), callback);
+        }
+        return enqueueListCall(TMDbClient.api()
+                .searchMovies(ApiConfig.API_KEY, ApiConfig.LANGUAGE, keyword.trim(), 1), callback);
+    }
+
+    /** 列表类接口（热门 / 搜索）共用的入队与错误翻译，两者响应结构完全一致。 */
+    private Handle enqueueListCall(Call<MovieListResponse> call,
+                                   ResultCallback<List<Movie>> callback) {
         call.enqueue(new retrofit2.Callback<MovieListResponse>() {
             @Override
             public void onResponse(@NonNull Call<MovieListResponse> call,
@@ -136,6 +161,37 @@ public final class MovieRepository {
                 case SUCCESS:
                 default:
                     callback.onSuccess(MockMovies.popular());
+                    break;
+            }
+        });
+        return () -> future.cancel(true);
+    }
+
+    /** mock 搜索：与热门相同的场景开关，成功时在示例片单里做不区分大小写的标题匹配。 */
+    private Handle loadMockSearch(String keyword, ResultCallback<List<Movie>> callback) {
+        Future<?> future = mockExecutor.submit(() -> {
+            sleepQuietly(350L);
+            if (Thread.currentThread().isInterrupted()) {
+                return;
+            }
+            switch (MockScenario.current()) {
+                case EMPTY:
+                    callback.onSuccess(Collections.emptyList());
+                    break;
+                case ERROR:
+                    callback.onError("模拟网络异常：无法连接 TMDb（当前为示例数据模式）");
+                    break;
+                case SUCCESS:
+                default:
+                    String lower = keyword.toLowerCase(Locale.ROOT);
+                    List<Movie> hits = new ArrayList<>();
+                    for (Movie movie : MockMovies.popular()) {
+                        String title = movie.getTitle();
+                        if (title != null && title.toLowerCase(Locale.ROOT).contains(lower)) {
+                            hits.add(movie);
+                        }
+                    }
+                    callback.onSuccess(hits);
                     break;
             }
         });

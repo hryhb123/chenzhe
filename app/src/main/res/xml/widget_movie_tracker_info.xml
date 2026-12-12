@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?><!--
+  小组件元数据（AppWidget 标准格式）。
+  updatePeriodMillis 系统最小生效 30 分钟（1800000ms），更即时的刷新靠数据变化主动通知。
+-->
+<appwidget-provider xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools"
+    android:description="@string/widget_description"
+    android:initialLayout="@layout/widget_movie_tracker"
+    android:minHeight="200dp"
+    android:minWidth="250dp"
+    android:minResizeHeight="110dp"
+    android:minResizeWidth="180dp"
+    android:previewImage="@mipmap/ic_launcher"
+    android:previewLayout="@layout/widget_movie_tracker"
+    android:resizeMode="horizontal|vertical"
+    android:targetCellHeight="3"
+    android:targetCellWidth="3"
+    android:updatePeriodMillis="1800000"
+    android:widgetCategory="home_screen"
+    tools:targetApi="s" />

@@ -25,4 +25,8 @@ public interface WatchlistDao {
 
     @Query("SELECT COUNT(*) FROM watchlist")
     LiveData<Integer> observeCount();
+
+    /** 小组件 onUpdate 在主线程回调，count 这类毫秒级小查询给它提供同步版本。 */
+    @Query("SELECT COUNT(*) FROM watchlist")
+    int countSync();
 }

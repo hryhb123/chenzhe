@@ -44,6 +44,35 @@ public interface ReminderDao {
     @Query("SELECT COUNT(*) FROM reminders WHERE enabled = 1 AND notified = 0")
     LiveData<Integer> observePendingCount();
 
+    /** 小组件用：最近 :limit 条开启中的提醒，按提醒时刻升序（已到点的也展示，靠 notified 标文案）。 */
+    @Query("SELECT r.movie_id AS movieId, m.title AS title, m.poster_path AS posterPath,"
+            + " r.release_date AS releaseDate, r.remind_at AS remindAt, r.notified AS notified"
+            + " FROM reminders r INNER JOIN movies m ON m.id = r.movie_id"
+            + " WHERE r.enabled = 1"
+            + " ORDER BY r.remind_at ASC LIMIT :limit")
+    List<UpcomingReminder> fetchUpcoming(int limit);
+
+    /** fetchUpcoming 的返回行：在 DueReminder 基础上多一个 notified，供区分「将至 / 已提醒」。 */
+    class UpcomingReminder {
+        @ColumnInfo(name = "movieId")
+        public int movieId;
+
+        @ColumnInfo(name = "title")
+        public String title;
+
+        @ColumnInfo(name = "posterPath")
+        public String posterPath;
+
+        @ColumnInfo(name = "releaseDate")
+        public String releaseDate;
+
+        @ColumnInfo(name = "remindAt")
+        public long remindAt;
+
+        @ColumnInfo(name = "notified")
+        public boolean notified;
+    }
+
     /** fetchDue 的返回行（影视展示字段 + 提醒时间）。 */
     class DueReminder {
         @ColumnInfo(name = "movieId")

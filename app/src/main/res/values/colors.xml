@@ -17,4 +17,15 @@
 
     <!-- 图片加载失败时的错误图图标色 -->
     <color name="poster_error_icon">#FF9AA0AE</color>
+
+    <!-- 桌面小组件（深色卡片） -->
+    <color name="widget_card_start">#FF242C44</color>
+    <color name="widget_card_end">#FF141827</color>
+    <color name="widget_stroke">#33FFFFFF</color>
+    <color name="widget_text_primary">#FFFFFFFF</color>
+    <color name="widget_text_secondary">#B3FFFFFF</color>
+    <color name="widget_text_tertiary">#80FFFFFF</color>
+    <color name="widget_divider">#26FFFFFF</color>
+    <color name="widget_chip_bg">#33F5A623</color>
+    <color name="widget_poster_empty">#26FFFFFF</color>
 </resources>

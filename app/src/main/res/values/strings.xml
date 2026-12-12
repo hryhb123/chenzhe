@@ -28,6 +28,12 @@
     <string name="menu_mock_empty">示例数据：空列表</string>
     <string name="menu_mock_error">示例数据：网络错误</string>
 
+    <!-- 搜索 -->
+    <string name="menu_search">搜索影视</string>
+    <string name="search_hint">输入片名搜索</string>
+    <string name="search_empty_title">没有找到「%1$s」</string>
+    <string name="search_empty_desc">换个关键词试试，比如英文原名</string>
+
     <!-- 提示 -->
     <string name="toast_mock_success">已切换为：正常示例数据</string>
     <string name="toast_mock_empty">已切换为：空列表</string>
@@ -73,4 +79,26 @@
     <string name="reminder_text_today">今天上映，记得安排</string>
     <string name="reminder_text_released_on">%1$s 已上映，现在就能看</string>
     <string name="reminder_text_released">已上映，现在就能看</string>
+
+    <!-- 桌面小组件 -->
+    <string name="widget_label">影视追踪 · 我的看单</string>
+    <string name="widget_description">看单数量、最近的提醒与评分，一键直达</string>
+    <string name="widget_section_watchlist">我的看单</string>
+    <string name="widget_empty_watchlist">还没有看单，点我去添加</string>
+    <string name="widget_watchlist_count">%1$d</string>
+    <string name="widget_reminders_title">即将上映提醒</string>
+    <string name="widget_reminders_empty">暂无提醒，去详情页设置</string>
+    <string name="widget_rating_title">最近评分</string>
+    <string name="widget_rating_empty">还没打过分，去看单试试</string>
+    <string name="widget_rating_score">%1$d 分</string>
+    <string name="widget_remind_in">%1$d 天后</string>
+    <string name="widget_remind_today">今天</string>
+    <string name="widget_remind_notified">已提醒</string>
+    <string name="widget_remind_pending">待发送</string>
+    <string name="widget_date_unknown">待映</string>
+    <string name="widget_updated_at">更新于 %1$s</string>
+    <string name="widget_watchlist_hint">看单 ›</string>
+    <string name="widget_watchlist_empty_hint">点我添加 ›</string>
+    <string name="widget_action_refresh">刷新小组件</string>
+    <string name="widget_app_title">影视追踪</string>
 </resources>

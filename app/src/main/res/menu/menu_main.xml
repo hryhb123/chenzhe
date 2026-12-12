@@ -2,6 +2,14 @@
 <menu xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto">
 
+    <!-- 搜索：常驻图标，点击展开 SearchView；收起时恢复热门列表 -->
+    <item
+        android:id="@+id/action_search"
+        android:icon="@drawable/ic_search"
+        android:title="@string/menu_search"
+        app:actionViewClass="androidx.appcompat.widget.SearchView"
+        app:showAsAction="always|collapseActionView" />
+
     <!-- 「我的看单」对正式包同样可见，放在右上直接可点 -->
     <item
         android:id="@+id/action_watchlist"

@@ -81,6 +81,8 @@ public class ReminderRepository {
                 try {
                     movieDao.upsert(movieEntity);   // 外键父表兜底（同 addToWatchlist 模式）
                     reminderDao.upsert(entity);
+                    com.chenzhe.movietracker.widget.WidgetRenderer.scheduleRefresh(
+                            context.getApplicationContext());
                 } catch (Exception e) {
                     lastError.postValue("保存提醒失败：" + e.getMessage());
                 }
@@ -97,6 +99,8 @@ public class ReminderRepository {
                     existing.setEnabled(false);
                     existing.setUpdatedAt(System.currentTimeMillis());
                     reminderDao.upsert(existing);
+                    com.chenzhe.movietracker.widget.WidgetRenderer.scheduleRefresh(
+                            context.getApplicationContext());
                 } catch (Exception e) {
                     lastError.postValue("关闭提醒失败：" + e.getMessage());
                 }

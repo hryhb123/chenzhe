@@ -42,6 +42,7 @@ public class WatchlistRepository {
     private final MovieDao movieDao;
     private final WatchlistDao watchlistDao;
     private final RatingDao ratingDao;
+    private final android.content.Context appContext;
 
     /** 单线程写队列：保证「点两次加入」之类的并发操作按顺序落库。 */
     private final ExecutorService writeExecutor = Executors.newSingleThreadExecutor();
@@ -51,6 +52,7 @@ public class WatchlistRepository {
 
     private WatchlistRepository(Context context) {
         AppDatabase db = AppDatabase.get(context);
+        this.appContext = context.getApplicationContext();
         this.movieDao = db.movieDao();
         this.watchlistDao = db.watchlistDao();
         this.ratingDao = db.ratingDao();
@@ -82,6 +84,7 @@ public class WatchlistRepository {
             try {
                 movieDao.upsert(entity);
                 watchlistDao.insert(new WatchlistEntity(movie.getId(), System.currentTimeMillis()));
+                com.chenzhe.movietracker.widget.WidgetRenderer.scheduleRefresh(appContext);
             } catch (Exception e) {
                 lastError.postValue("加入看单失败：" + e.getMessage());
             }
@@ -94,6 +97,7 @@ public class WatchlistRepository {
             try {
                 watchlistDao.deleteByMovieId(movieId);
                 movieDao.deleteOrphans();
+                com.chenzhe.movietracker.widget.WidgetRenderer.scheduleRefresh(appContext);
             } catch (Exception e) {
                 lastError.postValue("移出看单失败：" + e.getMessage());
             }
@@ -111,6 +115,7 @@ public class WatchlistRepository {
                 movieDao.upsert(entity);
                 ratingDao.upsert(new RatingEntity(detail.getId(), score,
                         System.currentTimeMillis()));
+                com.chenzhe.movietracker.widget.WidgetRenderer.scheduleRefresh(appContext);
             } catch (Exception e) {
                 lastError.postValue("保存评分失败：" + e.getMessage());
             }
@@ -123,6 +128,7 @@ public class WatchlistRepository {
             try {
                 ratingDao.deleteByMovieId(movieId);
                 movieDao.deleteOrphans();
+                com.chenzhe.movietracker.widget.WidgetRenderer.scheduleRefresh(appContext);
             } catch (Exception e) {
                 lastError.postValue("删除评分失败：" + e.getMessage());
             }

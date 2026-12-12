@@ -16,7 +16,7 @@
 | 3 | Room 数据库 + 我的看单 + 评分 | ✅ |
 | 4 | Glide 统一图片入口 + 磁盘缓存 + 断网可显示缓存海报 | ✅ |
 | 5 | 上映提醒：Room 提醒表 + WorkManager 周期任务 + 通知 + 权限降级 | ✅ |
-| 6 | 搜索 / 桌面小组件 | ⏳ 待接入 |
+| 6 | 搜索 / 桌面小组件 | ✅ |
 
 ## TMDb API Key 申请与配置
 
@@ -162,6 +162,45 @@ SQLite 的 `REPLACE` 实现是「先 DELETE 再 INSERT」，会触发子表 `ON 
 提示行显示「将于 X月X日 09:00 提醒 / 已到提醒时间，等待后台任务送达 / 上映前一天 09:00 提醒」；
 「我的」页副标题展示待提醒数量（`observePendingCount`）。
 
+## 桌面小组件（AppWidget，步骤 6）
+
+首页顶栏 `SearchView` 走 `GET /search/movie`（`MovieListViewModel.searchNow`，收起恢复默认列表），
+桌面小组件由三个部分组成：
+
+| 文件 | 职责 |
+| --- | --- |
+| `widget/MovieWidgetProvider` | 回调入口：`onUpdate/onEnabled` 触发渲染；`onReceive` 拦手动刷新广播；`onDeleted/onDisabled` 记日志 |
+| `widget/WidgetRenderer` | **唯一渲染入口**：后台线程同步查库 → 组 RemoteViews → 逐个实例 `updateAppWidget`；对外只暴露 `refreshNow` / `scheduleRefresh` |
+| `res/xml/widget_movie_tracker_info` | 元数据：目标 3×3、可横竖缩放、`updatePeriodMillis=1800000`（系统最小 30 分钟） |
+
+**展示内容**（全部来自 Room 本地库，与主 App 同一数据库实例）：
+
+- 看单数量 `countSync()`；
+- 最近 3 条即将上映提醒 `fetchUpcoming(3)`，日期胶囊按状态显示「已提醒 / 待发送 / N 天后 / 今天 / 待映」；
+- 最近一次评分 `fetchLatestWithMovie()`；
+- 提醒行海报用 Glide `onlyRetrieveFromCache(true)` **只读磁盘缓存**（2 秒超时）——命中即显示，
+  断网也能出图；未命中或无海报回退占位背景，绝不发网络请求、不卡渲染线程。
+
+**一键入口**：看单行 → 看单页；提醒/评分行 → 对应详情页；整卡 → 首页；右上角刷新按钮 → 广播重渲染。
+所有 PendingIntent 显式 `FLAG_IMMUTABLE`（Android 12+ 要求），requestCode 掺 widgetId 防互相覆盖。
+
+**数据变化主动刷新**：`WatchlistRepository`（加/移出看单、打分、清分）、`ReminderRepository.setReminder`、
+`ReminderWorker` 发送成功后都调 `scheduleRefresh`——主线程 Handler **400ms 防抖**合并连续写，
+再进渲染线程；系统 30 分钟周期只作兜底。
+
+**空数据**：看单 0 → 数字照常显示、提示变「点我添加 ›」；无提醒 → 「暂无上映提醒，去详情页设一个」；
+无评分 → 「还没打过分，去看单试试」（整行仍可点，跳看单页）。任何状态都不会空白或崩溃。
+
+**踩坑记录**
+
+- **RemoteViews 白名单不含 `android.view.View` 和 `Space`**：分隔线用它们会在添加时报
+  `Class not allowed to be inflated`、小组件停在加载占位（logcat `W AppWidgetHostView: Error inflating`）。
+  最终用 1dp 高、无文字、带背景色的空 `TextView` 充当。
+- **刷新按钮广播**：receiver 是 `exported=false`，必须用**显式 component** 的广播 PendingIntent
+  （action 不在 intent-filter 里也没关系）；shell/其他进程发不进去，测试时要走按钮或应用自身 uid。
+- **onUpdate 里不能查库**：回调跑在主线程，一律甩给 `WidgetRenderer` 的单线程 Executor。
+- 小组件独立于 App 进程：`am force-stop` 主应用后宿主自动重建绑定并重渲染，不崩、不留白。
+
 ## 目录结构
 
 ```
@@ -181,8 +220,10 @@ MovieTracker/
 │   │   │   ├── list/                            # 列表 ViewModel + Adapter
 │   │   │   ├── detail/                          # 详情 ViewModel + Activity（含看单 / 评分操作）
 │   │   │   └── watchlist/                       # 我的看单 ViewModel + Adapter + Activity
+│   │   ├── widget/                              # MovieWidgetProvider、WidgetRenderer（桌面小组件）
 │   │   └── util/                                # PosterUrls 海报地址、InsetsHelper 系统栏适配
-│   ├── res/layout/                              # activity_main、item_movie、activity_movie_detail、activity_watchlist、item_watchlist
+│   ├── res/layout/                              # activity_main、item_movie、activity_movie_detail、activity_watchlist、item_watchlist、widget_movie_tracker
+│   ├── res/xml/widget_movie_tracker_info.xml    # 小组件元数据（尺寸/周期/预览）
 │   └── AndroidManifest.xml
 ├── gradle/libs.versions.toml      # 版本目录：所有依赖版本在此锁定
 ├── build.gradle                   # 顶层构建脚本

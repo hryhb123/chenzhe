@@ -42,7 +42,12 @@ public class MainActivity extends AppCompatActivity implements MovieAdapter.OnMo
     private View emptyView;
     private View errorView;
     private TextView errorMessageView;
+    private TextView emptyTitleView;
+    private TextView emptyDescView;
     private TextView mockNoticeView;
+
+    /** 当前搜索词（与 ViewModel 同步），只用于渲染空结果文案。 */
+    private String activeQuery = "";
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -58,6 +63,8 @@ public class MainActivity extends AppCompatActivity implements MovieAdapter.OnMo
         emptyView = findViewById(R.id.view_empty);
         errorView = findViewById(R.id.view_error);
         errorMessageView = findViewById(R.id.text_error_message);
+        emptyTitleView = findViewById(R.id.text_empty_title);
+        emptyDescView = findViewById(R.id.text_empty_desc);
         mockNoticeView = findViewById(R.id.text_mock_notice);
 
         adapter = new MovieAdapter(this);
@@ -65,13 +72,21 @@ public class MainActivity extends AppCompatActivity implements MovieAdapter.OnMo
         recyclerView.setAdapter(adapter);
         recyclerView.setHasFixedSize(true);
 
-        findViewById(R.id.button_retry).setOnClickListener(v -> viewModel.loadPopularMovies());
+        findViewById(R.id.button_retry).setOnClickListener(v -> {
+            // 错误重试保持当前语境：搜索态重搜，热门态重载
+            if (activeQuery.isEmpty()) {
+                viewModel.loadPopularMovies();
+            } else {
+                viewModel.searchNow(activeQuery);
+            }
+        });
 
         // 未配置 Key 时明确告知当前是示例数据，避免误以为「真实数据加载失败」
         mockNoticeView.setVisibility(ApiConfig.hasApiKey() ? View.GONE : View.VISIBLE);
 
         viewModel = new ViewModelProvider(this).get(MovieListViewModel.class);
         viewModel.getState().observe(this, this::render);
+        viewModel.getActiveQuery().observe(this, query -> activeQuery = query == null ? "" : query);
 
         // 首次进入才发起请求；旋转屏幕后 ViewModel 里已有状态，直接复用
         if (viewModel.getState().getValue() == null) {
@@ -98,6 +113,15 @@ public class MainActivity extends AppCompatActivity implements MovieAdapter.OnMo
             adapter.submitList(state.data);
         } else if (error) {
             errorMessageView.setText(state.message);
+        } else if (empty) {
+            // 搜索无结果与「暂无数据」区分展示，避免用户以为列表加载坏了
+            if (activeQuery.isEmpty()) {
+                emptyTitleView.setText(R.string.state_empty_title);
+                emptyDescView.setText(R.string.state_empty_desc);
+            } else {
+                emptyTitleView.setText(getString(R.string.search_empty_title, activeQuery));
+                emptyDescView.setText(R.string.search_empty_desc);
+            }
         }
     }
 
@@ -115,7 +139,48 @@ public class MainActivity extends AppCompatActivity implements MovieAdapter.OnMo
             menu.findItem(R.id.action_mock_empty).setVisible(false);
             menu.findItem(R.id.action_mock_error).setVisible(false);
         }
+        setupSearch(menu.findItem(R.id.action_search));
         return true;
+    }
+
+    /** 搜索框接线：输入防抖交给 ViewModel，提交立即搜，收起恢复热门列表。 */
+    private void setupSearch(MenuItem searchItem) {
+        androidx.appcompat.widget.SearchView searchView =
+                (androidx.appcompat.widget.SearchView) searchItem.getActionView();
+        if (searchView == null) {
+            return;
+        }
+        searchView.setQueryHint(getString(R.string.search_hint));
+        searchView.setOnQueryTextListener(new androidx.appcompat.widget.SearchView.OnQueryTextListener() {
+            @Override
+            public boolean onQueryTextChange(String newText) {
+                viewModel.onQueryChanged(newText);
+                return true;
+            }
+
+            @Override
+            public boolean onQueryTextSubmit(String query) {
+                viewModel.searchNow(query);
+                // 收起键盘，让结果立即可见
+                searchView.clearFocus();
+                return true;
+            }
+        });
+        searchItem.setOnActionExpandListener(new MenuItem.OnActionExpandListener() {
+            @Override
+            public boolean onMenuItemActionExpand(@NonNull MenuItem item) {
+                return true;
+            }
+
+            @Override
+            public boolean onMenuItemActionCollapse(@NonNull MenuItem item) {
+                // 退出搜索恢复热门列表（若之前搜过）
+                if (!activeQuery.isEmpty()) {
+                    viewModel.loadPopularMovies();
+                }
+                return true;
+            }
+        });
     }
 
     @Override

@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 小组件海报位缺失时的深色底占位（半透明 + 圆角） -->
+<shape xmlns:android="http://schemas.android.com/apk/res/android"
+    android:shape="rectangle">
+    <solid android:color="@color/widget_poster_empty" />
+    <corners android:radius="5dp" />
+</shape>
