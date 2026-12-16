@@ -19,6 +19,7 @@ import com.chenzhe.movietracker.reminder.ReminderScheduler;
 
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.concurrent.ThreadFactory;
 
 /**
  * 提醒数据仓库：reminders 表的唯一写入口（与 WatchlistRepository 同一套线程模式）。
@@ -37,7 +38,8 @@ public class ReminderRepository {
 
     private final MovieDao movieDao;
     private final ReminderDao reminderDao;
-    private final ExecutorService writeExecutor = Executors.newSingleThreadExecutor();
+    private final ExecutorService writeExecutor = Executors.newSingleThreadExecutor(
+            (ThreadFactory) r -> new Thread(r, "reminder-write"));
     private final MutableLiveData<String> lastError = new MutableLiveData<>();
 
     private ReminderRepository(Context context) {
@@ -84,7 +86,8 @@ public class ReminderRepository {
                     com.chenzhe.movietracker.widget.WidgetRenderer.scheduleRefresh(
                             context.getApplicationContext());
                 } catch (Exception e) {
-                    lastError.postValue("保存提醒失败：" + e.getMessage());
+                    lastError.postValue(context.getString(
+                            com.chenzhe.movietracker.R.string.reminder_error_save, e.getMessage()));
                 }
             });
             // 任务注册不依赖写库结果，WorkManager 自己会排队
@@ -102,7 +105,8 @@ public class ReminderRepository {
                     com.chenzhe.movietracker.widget.WidgetRenderer.scheduleRefresh(
                             context.getApplicationContext());
                 } catch (Exception e) {
-                    lastError.postValue("关闭提醒失败：" + e.getMessage());
+                    lastError.postValue(context.getString(
+                            com.chenzhe.movietracker.R.string.reminder_error_disable, e.getMessage()));
                 }
             });
         }
@@ -120,5 +124,10 @@ public class ReminderRepository {
 
     public LiveData<String> getLastError() {
         return lastError;
+    }
+
+    /** 页面进入时清掉上一条已展示的错误，避免重进详情页重弹旧 Toast。 */
+    public void clearError() {
+        lastError.setValue(null);
     }
 }

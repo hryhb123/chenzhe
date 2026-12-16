@@ -86,7 +86,11 @@ public class MainActivity extends AppCompatActivity implements MovieAdapter.OnMo
 
         viewModel = new ViewModelProvider(this).get(MovieListViewModel.class);
         viewModel.getState().observe(this, this::render);
-        viewModel.getActiveQuery().observe(this, query -> activeQuery = query == null ? "" : query);
+        viewModel.getActiveQuery().observe(this, query -> {
+            activeQuery = query == null ? "" : query;
+            // 旋转后本观察器晚于状态观察器就绪：空态文案要按恢复的搜索词重算一次
+            render(viewModel.getState().getValue());
+        });
 
         // 首次进入才发起请求；旋转屏幕后 ViewModel 里已有状态，直接复用
         if (viewModel.getState().getValue() == null) {

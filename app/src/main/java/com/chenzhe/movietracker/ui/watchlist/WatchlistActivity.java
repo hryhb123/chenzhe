@@ -43,6 +43,9 @@ public class WatchlistActivity extends AppCompatActivity
     private View emptyView;
     private View errorView;
     private TextView errorMessageView;
+    private com.google.android.material.card.MaterialCardView statsCard;
+    private TextView statsSummaryView;
+    private TextView statsGenresView;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -61,6 +64,9 @@ public class WatchlistActivity extends AppCompatActivity
         emptyView = findViewById(R.id.view_watchlist_empty);
         errorView = findViewById(R.id.view_watchlist_error);
         errorMessageView = findViewById(R.id.text_watchlist_error_message);
+        statsCard = findViewById(R.id.card_watchlist_stats);
+        statsSummaryView = findViewById(R.id.text_stats_summary);
+        statsGenresView = findViewById(R.id.text_stats_genres);
 
         adapter = new WatchlistAdapter(this);
         recyclerView.setLayoutManager(new LinearLayoutManager(this));
@@ -74,6 +80,27 @@ public class WatchlistActivity extends AppCompatActivity
         viewModel = new ViewModelProvider(this).get(WatchlistViewModel.class);
 
         viewModel.getEntries().observe(this, this::render);
+
+        // 统计卡：列表一变自动重算（Transformations.map 派生）
+        viewModel.getStats().observe(this, stats -> {
+            if (stats == null || stats.isEmpty()) {
+                statsCard.setVisibility(View.GONE);
+                return;
+            }
+            statsCard.setVisibility(View.VISIBLE);
+            String avg = stats.ratedCount == 0
+                    ? getString(R.string.stats_avg_none)
+                    : String.format(java.util.Locale.CHINA, "%.1f", stats.averageScore);
+            statsSummaryView.setText(getString(R.string.stats_summary,
+                    stats.totalCount, stats.ratedCount, avg));
+            // genre_ids 是 v3 才加的列，迁移前的旧行为 NULL：无数据时整行隐藏，不留空前缀
+            if (stats.genreCounts.isEmpty()) {
+                statsGenresView.setVisibility(View.GONE);
+            } else {
+                statsGenresView.setVisibility(View.VISIBLE);
+                statsGenresView.setText(getString(R.string.stats_genres, genreLine(stats)));
+            }
+        });
 
         // 写操作失败时进入错误态，并提供重试入口
         viewModel.getLastError().observe(this, message -> {
@@ -97,6 +124,9 @@ public class WatchlistActivity extends AppCompatActivity
         emptyView.setVisibility(empty ? View.VISIBLE : View.GONE);
         errorView.setVisibility(error ? View.VISIBLE : View.GONE);
         recyclerView.setVisibility(success ? View.VISIBLE : View.GONE);
+        if (!success && statsCard != null) {
+            statsCard.setVisibility(View.GONE); // 非成功态隐藏统计卡（成功态由观察器点亮）
+        }
 
         if (success) {
             adapter.submitList(state.data);
@@ -114,5 +144,17 @@ public class WatchlistActivity extends AppCompatActivity
     public void onRemoveClick(Movie movie) {
         viewModel.removeFromWatchlist(movie.getId());
         Toast.makeText(this, R.string.toast_removed_from_watchlist, Toast.LENGTH_SHORT).show();
+    }
+
+    /** 「科幻×2 · 冒险×2 · 剧情×1」样式的类型分布行。 */
+    private String genreLine(com.chenzhe.movietracker.domain.stats.WatchlistStats stats) {
+        StringBuilder builder = new StringBuilder();
+        for (com.chenzhe.movietracker.domain.stats.WatchlistStats.GenreCount genre : stats.genreCounts) {
+            if (builder.length() > 0) {
+                builder.append(" · ");
+            }
+            builder.append(genre.name).append("×").append(genre.count);
+        }
+        return builder.toString();
     }
 }

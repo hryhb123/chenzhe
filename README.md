@@ -123,6 +123,19 @@ public final class MovieTrackerGlideModule extends AppGlideModule { ... }
 SQLite 的 `REPLACE` 实现是「先 DELETE 再 INSERT」，会触发子表 `ON DELETE CASCADE`，
 导致保存评分时把同一条影视的看单记录一起删掉。改用 Room 的 `@Upsert`（内部是 UPDATE + INSERT）解决。
 
+## 看单统计（Room 版本 2→3）
+
+看单页顶部统计卡：`共 N 部 · 已评分 M 部 · 平均分 X.X`，下方按类型分布生成横条
+（次数最多的前 3 类，条长按占比缩放）。全部为空时整卡 `GONE`，不留「类型分布：」空前缀。
+
+- `movies` 表新增 `genre_ids` 列（TEXT，逗号分隔），`MIGRATION_2_3` 只做
+  `ALTER TABLE ADD COLUMN`，旧行为 NULL、统计时按「未知类型」跳过，**不回填、不删表**，
+  升级装机后看单/评分/提醒数据完整保留（已在 Pixel 7 Pro 实测）。
+- 计算逻辑抽成纯函数 `domain/stats/MovieStatsCalculator`（输入 影视+评分 对，输出
+  total/rated/avg/genreCounts），不依赖 Android，`testDebugUnitTest` 5 个用例覆盖
+  空输入、舍入（9.666→9.7）、多值类型计数、同次数按名称字典序、全未评分等边界。
+- 类型 id→中文名来自 TMDb 类型清单硬编码映射（`GenreNames`），网络失败也不影响统计展示。
+
 ## 上映提醒（WorkManager + Notification，步骤 5）
 
 **数据表 `reminders`**（`ReminderEntity`，Room 版本 1→2）：
@@ -169,15 +182,19 @@ SQLite 的 `REPLACE` 实现是「先 DELETE 再 INSERT」，会触发子表 `ON 
 
 | 文件 | 职责 |
 | --- | --- |
-| `widget/MovieWidgetProvider` | 回调入口：`onUpdate/onEnabled` 触发渲染；`onReceive` 拦手动刷新广播；`onDeleted/onDisabled` 记日志 |
+| `widget/MovieWidgetProvider` | 回调入口：`onUpdate/onEnabled` 触发渲染；`onReceive` 拦手动刷新广播；`onDeleted` 清理该实例配置 |
 | `widget/WidgetRenderer` | **唯一渲染入口**：后台线程同步查库 → 组 RemoteViews → 逐个实例 `updateAppWidget`；对外只暴露 `refreshNow` / `scheduleRefresh` |
-| `res/xml/widget_movie_tracker_info` | 元数据：目标 3×3、可横竖缩放、`updatePeriodMillis=1800000`（系统最小 30 分钟） |
+| `widget/WidgetConfigureActivity` | 长按添加时拉起：每实例独立开关「即将上映提醒 / 最近评分」，点「完成」入库存配置并立即重渲染 |
+| `widget/WidgetPrefs` | 实例级配置存储（SharedPreferences，key 掺 widgetId）；`onDeleted` 时按 id 清除，防止 widgetId 复用残留 |
+| `res/xml/widget_movie_tracker_info` | 元数据：目标 3×3、可横竖缩放、`updatePeriodMillis=1800000`（系统最小 30 分钟）、`configure` 指向配置页 |
 
 **展示内容**（全部来自 Room 本地库，与主 App 同一数据库实例）：
 
 - 看单数量 `countSync()`；
-- 最近 3 条即将上映提醒 `fetchUpcoming(3)`，日期胶囊按状态显示「已提醒 / 待发送 / N 天后 / 今天 / 待映」；
+- 最近 3 条即将上映提醒 `fetchUpcoming(3)`，日期胶囊按状态显示「已提醒 / 待发送 / N 天后 / 今天 / 待映」，
+  **已提醒项灰底灰字弱化**，未处理项保持琥珀色；
 - 最近一次评分 `fetchLatestWithMovie()`；
+- 提醒/评分两个区块**可在添加时的配置页按实例开关**，互不影响（看单数量始终显示）；
 - 提醒行海报用 Glide `onlyRetrieveFromCache(true)` **只读磁盘缓存**（2 秒超时）——命中即显示，
   断网也能出图；未命中或无海报回退占位背景，绝不发网络请求、不卡渲染线程。
 
@@ -196,10 +213,17 @@ SQLite 的 `REPLACE` 实现是「先 DELETE 再 INSERT」，会触发子表 `ON 
 - **RemoteViews 白名单不含 `android.view.View` 和 `Space`**：分隔线用它们会在添加时报
   `Class not allowed to be inflated`、小组件停在加载占位（logcat `W AppWidgetHostView: Error inflating`）。
   最终用 1dp 高、无文字、带背景色的空 `TextView` 充当。
+- **冷进程 + 挂起广播（goAsync）**：force-stop 后系统触发 `onUpdate`，进程是缓存态，
+  没有挂起广播时会被后台冻结器冻住，渲染线程永远轮不上，小组件停在占位图。
+  所有 provider 回调改为 `WidgetRenderer.refreshNow(context, goAsync())`，
+  渲染完成后在主线程 `PendingResult.finish()` 解冻。
 - **刷新按钮广播**：receiver 是 `exported=false`，必须用**显式 component** 的广播 PendingIntent
   （action 不在 intent-filter 里也没关系）；shell/其他进程发不进去，测试时要走按钮或应用自身 uid。
 - **onUpdate 里不能查库**：回调跑在主线程，一律甩给 `WidgetRenderer` 的单线程 Executor。
-- 小组件独立于 App 进程：`am force-stop` 主应用后宿主自动重建绑定并重渲染，不崩、不留白。
+- **PendingIntent 碰撞**：requestCode 按「类型×100000 + widgetId×10 + 行号」分域，
+  否则 `FLAG_UPDATE_CURRENT` 会让不同区域的 PendingIntent 互相覆盖（点了提醒行却跳看单页）。
+- 小组件独立于 App 进程：`am force-stop` 主应用后宿主自动重建绑定并重渲染，不崩、不留白；
+  飞行模式下冷渲染照常出数据（Room 本地库 + Glide 磁盘缓存海报，全程零网络请求）。
 
 ## 目录结构
 
@@ -220,7 +244,8 @@ MovieTracker/
 │   │   │   ├── list/                            # 列表 ViewModel + Adapter
 │   │   │   ├── detail/                          # 详情 ViewModel + Activity（含看单 / 评分操作）
 │   │   │   └── watchlist/                       # 我的看单 ViewModel + Adapter + Activity
-│   │   ├── widget/                              # MovieWidgetProvider、WidgetRenderer（桌面小组件）
+│   │   ├── domain/stats/                        # MovieStatsCalculator 看单统计纯函数（含单测）
+│   │   ├── widget/                              # MovieWidgetProvider、WidgetRenderer、WidgetConfigureActivity、WidgetPrefs（桌面小组件）
 │   │   └── util/                                # PosterUrls 海报地址、InsetsHelper 系统栏适配
 │   ├── res/layout/                              # activity_main、item_movie、activity_movie_detail、activity_watchlist、item_watchlist、widget_movie_tracker
 │   ├── res/xml/widget_movie_tracker_info.xml    # 小组件元数据（尺寸/周期/预览）

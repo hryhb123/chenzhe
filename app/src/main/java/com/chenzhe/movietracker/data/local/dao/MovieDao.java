@@ -1,5 +1,6 @@
 package com.chenzhe.movietracker.data.local.dao;
 
+import androidx.annotation.WorkerThread;
 import androidx.lifecycle.LiveData;
 import androidx.room.ColumnInfo;
 import androidx.room.Dao;
@@ -33,6 +34,8 @@ public interface MovieDao {
     @Upsert
     void upsertAll(List<MovieEntity> movies);
 
+    /** 同步查询（仅后台线程：仓库 IO 执行器 / Worker / 小组件渲染线程）。 */
+    @WorkerThread
     @Query("SELECT * FROM movies WHERE id = :movieId LIMIT 1")
     MovieEntity findById(int movieId);
 
@@ -59,6 +62,10 @@ public interface MovieDao {
         /** 没打过分时返回 null。 */
         @ColumnInfo(name = "myScore")
         private Integer myScore;
+
+        /** 逗号分隔的 TMDb 类型 id（供统计模块），旧缓存可能为 null。 */
+        @ColumnInfo(name = "genreIds")
+        private String genreIds;
 
         public int getId() {
             return id;
@@ -107,10 +114,19 @@ public interface MovieDao {
         public void setMyScore(Integer myScore) {
             this.myScore = myScore;
         }
+
+        public String getGenreIds() {
+            return genreIds;
+        }
+
+        public void setGenreIds(String genreIds) {
+            this.genreIds = genreIds;
+        }
     }
 
     /** 已加入看单的影视，按加入时间倒序。 */
     @Query("SELECT m.id, m.title, m.poster_path, m.release_date, m.vote_average,"
+            + " m.genre_ids AS genreIds,"
             + " r.score AS myScore"
             + " FROM movies m INNER JOIN watchlist w ON w.movie_id = m.id"
             + " LEFT JOIN ratings r ON r.movie_id = m.id"
@@ -119,18 +135,21 @@ public interface MovieDao {
 
     /** 已打分（即已看）的影视，按评分时间倒序。 */
     @Query("SELECT m.id, m.title, m.poster_path, m.release_date, m.vote_average,"
+            + " m.genre_ids AS genreIds,"
             + " r.score AS myScore"
             + " FROM movies m INNER JOIN ratings r ON r.movie_id = m.id"
             + " ORDER BY r.updated_at DESC")
     LiveData<List<MovieWithRating>> observeRated();
 
     /** 清理既不在看单、也没打分、还没设提醒的影视缓存，避免数据库无限增长。 */
+    @WorkerThread
     @Query("DELETE FROM movies WHERE id NOT IN"
             + " (SELECT movie_id FROM watchlist UNION SELECT movie_id FROM ratings"
             + " UNION SELECT movie_id FROM reminders)")
     int deleteOrphans();
 
-    /** 评分行（供详情页回显）。 */
+    /** 评分行（详情页后台回显用）。 */
+    @WorkerThread
     @Query("SELECT * FROM ratings WHERE movie_id = :movieId LIMIT 1")
     RatingEntity findRating(int movieId);
 }

@@ -31,6 +31,10 @@ public class Movie {
     @SerializedName("overview")
     private String overview;
 
+    /** TMDb 列表接口返回 genre_ids（只有数字 id，名称要自己映射，见 GenreNames）。 */
+    @SerializedName("genre_ids")
+    private java.util.List<Integer> genreIds;
+
     /** 供本地示例数据（mock）构造用；真实数据由 Gson 反序列化生成。 */
     public Movie(int id, String title, String posterPath, String releaseDate,
                  double voteAverage, String overview) {
@@ -77,5 +81,14 @@ public class Movie {
 
     public String getOverview() {
         return overview;
+    }
+
+    /** 类型 id 列表，可能为 null（mock 数据）；名称映射交给统计模块。 */
+    public java.util.List<Integer> getGenreIds() {
+        return genreIds;
+    }
+
+    public void setGenreIds(java.util.List<Integer> genreIds) {
+        this.genreIds = genreIds;
     }
 }

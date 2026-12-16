@@ -16,7 +16,6 @@ import androidx.core.app.NotificationManagerCompat;
 import androidx.core.content.ContextCompat;
 
 import com.bumptech.glide.Glide;
-import com.bumptech.glide.load.engine.DiskCacheStrategy;
 import com.chenzhe.movietracker.R;
 import com.chenzhe.movietracker.data.local.dao.ReminderDao;
 import com.chenzhe.movietracker.ui.detail.MovieDetailActivity;
@@ -105,11 +104,13 @@ public final class ReminderNotifier {
                 break;
         }
 
-        // 点击跳转详情页：MovieDetailActivity 自己会拉网络数据，离线时它有自己的错误态
+        // 点击跳转详情页：按 parentActivityName 补全返回栈（详情 ← 首页），
+        // 否则从通知进详情后按返回会直接退出 App；详情页自己会拉数据，离线时它有自己的错误态
         Intent intent = MovieDetailActivity.createIntent(context, due.movieId, due.title);
-        PendingIntent pendingIntent = PendingIntent.getActivity(
-                context, due.movieId, intent,
-                PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
+        PendingIntent pendingIntent = androidx.core.app.TaskStackBuilder.create(context)
+                .addNextIntentWithParentStack(intent)
+                .getPendingIntent(due.movieId,
+                        PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
 
         NotificationCompat.Builder builder =
                 new NotificationCompat.Builder(context, CHANNEL_ID)
@@ -138,22 +139,32 @@ public final class ReminderNotifier {
         }
     }
 
-    /** 从 Glide 磁盘缓存/网络同步取海报缩略图当 largeIcon；失败返回 null 不影响发通知。 */
+    /**
+     * 只从 Glide 磁盘缓存同步取海报缩略图当 largeIcon；取不到返回 null 只发文字。
+     * onlyRetrieveFromCache：绝不在 WorkManager 任务里发网络请求（弱网下每条都拖满超时）；
+     * 外层 get 超时略大于 Glide 的 2s，且超时后 cancel，不占住工作线程。
+     */
     private static Bitmap loadPosterQuietly(Context context, String posterPath) {
         String url = PosterUrls.posterThumb(posterPath);
         if (url == null) {
             return null;
         }
+        com.bumptech.glide.request.FutureTarget<Bitmap> future = null;
         try {
-            return Glide.with(context.getApplicationContext())
+            future = Glide.with(context.getApplicationContext())
                     .asBitmap()
                     .load(url)
-                    .diskCacheStrategy(DiskCacheStrategy.ALL)
-                    .submit()
-                    .get(POSTER_TIMEOUT_SEC, TimeUnit.SECONDS);
+                    .onlyRetrieveFromCache(true)
+                    .timeout(2000)
+                    .submit();
+            return future.get(POSTER_TIMEOUT_SEC, TimeUnit.SECONDS);
         } catch (Exception e) {
             Log.d(TAG, "poster unavailable for reminder icon: " + e.getMessage());
             return null;
+        } finally {
+            if (future != null && !future.isDone()) {
+                future.cancel(true);
+            }
         }
     }
 }

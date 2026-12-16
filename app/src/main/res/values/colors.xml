@@ -27,5 +27,7 @@
     <color name="widget_text_tertiary">#80FFFFFF</color>
     <color name="widget_divider">#26FFFFFF</color>
     <color name="widget_chip_bg">#33F5A623</color>
+    <color name="widget_chip_neutral_bg">#14FFFFFF</color>
+    <color name="widget_chip_text_muted">#7E8A9D</color>
     <color name="widget_poster_empty">#26FFFFFF</color>
 </resources>

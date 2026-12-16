@@ -49,6 +49,11 @@ public class ReminderWorker extends Worker {
 
         int sent = 0;
         for (ReminderDao.DueReminder item : due) {
+            if (isStopped()) {
+                // 系统要求终止（被取消/超期）：不再发剩余通知，未标记的下一轮自动补发
+                Log.i(TAG, "worker stopped, abort remaining items");
+                break;
+            }
             try {
                 if (ReminderNotifier.notifyDue(appContext, item)) {
                     dao.markNotified(item.movieId, System.currentTimeMillis());

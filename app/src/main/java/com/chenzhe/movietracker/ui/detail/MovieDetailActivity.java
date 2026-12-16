@@ -183,7 +183,7 @@ public class MovieDetailActivity extends AppCompatActivity {
         });
 
         if (movieId <= 0) {
-            renderError("影视 ID 无效，无法加载详情");
+            renderError(getString(R.string.detail_error_invalid_id));
             return;
         }
 
@@ -217,6 +217,23 @@ public class MovieDetailActivity extends AppCompatActivity {
         if (viewModel.getState().getValue() == null) {
             viewModel.loadMovieDetail(movieId);
         }
+    }
+
+    @Override
+    protected void onNewIntent(Intent intent) {
+        super.onNewIntent(intent);
+        // singleTop 复用本页时（如小组件连点不同影片）：换绑新片并重新加载，不叠新实例
+        setIntent(intent);
+        int newId = intent.getIntExtra(EXTRA_MOVIE_ID, -1);
+        if (newId <= 0 || newId == movieId) {
+            return;
+        }
+        movieId = newId;
+        currentDetail = null;
+        String title = intent.getStringExtra(EXTRA_MOVIE_TITLE);
+        setTitle(title == null ? getString(R.string.detail_title) : title);
+        viewModel.bindLocalState(newId);
+        viewModel.loadMovieDetail(newId);
     }
 
     @Override
@@ -385,7 +402,7 @@ public class MovieDetailActivity extends AppCompatActivity {
             }
             builder.append(String.format(Locale.CHINA, "★ %.1f", detail.getVoteAverage()));
             if (detail.getVoteCount() > 0) {
-                builder.append(String.format(Locale.CHINA, "（%d 人评分）", detail.getVoteCount()));
+                builder.append(getString(R.string.detail_vote_count, detail.getVoteCount()));
             }
         }
         return builder.toString();

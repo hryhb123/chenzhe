@@ -45,7 +45,8 @@ public class WatchlistRepository {
     private final android.content.Context appContext;
 
     /** 单线程写队列：保证「点两次加入」之类的并发操作按顺序落库。 */
-    private final ExecutorService writeExecutor = Executors.newSingleThreadExecutor();
+    private final ExecutorService writeExecutor = Executors.newSingleThreadExecutor(
+            r -> new Thread(r, "watchlist-write"));
 
     /** 最近一次写操作的错误信息；null 表示没有错误。 */
     private final MutableLiveData<String> lastError = new MutableLiveData<>();
@@ -192,7 +193,7 @@ public class WatchlistRepository {
 
     private static MovieEntity toEntity(MovieDao.MovieWithRating row) {
         return new MovieEntity(row.getId(), row.getTitle(), row.getPosterPath(),
-                row.getReleaseDate(), row.getVoteAverage(), null);
+                row.getReleaseDate(), row.getVoteAverage(), null, row.getGenreIds());
     }
 
     /** 列表项：影视信息 + 我的评分（可为空）。 */

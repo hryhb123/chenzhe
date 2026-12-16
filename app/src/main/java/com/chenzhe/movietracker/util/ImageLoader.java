@@ -9,7 +9,6 @@ import android.widget.ImageView;
 import androidx.annotation.DrawableRes;
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
-import androidx.appcompat.app.AppCompatActivity;
 
 import com.bumptech.glide.Glide;
 import com.bumptech.glide.RequestManager;
@@ -145,16 +144,20 @@ public final class ImageLoader {
         int guard = 0;
         while (current instanceof ContextWrapper && guard++ < 10) {
             if (current instanceof Activity) {
-                Activity activity = (Activity) current;
-                return activity.isFinishing() ? null : activity;
+                return aliveOrNull((Activity) current);
             }
             current = ((ContextWrapper) current).getBaseContext();
         }
         if (context instanceof Activity) {
-            Activity activity = (Activity) context;
-            return activity.isFinishing() ? null : activity;
+            return aliveOrNull((Activity) context);
         }
         return null;
+    }
+
+    /** finishing 或 destroyed 的 Activity 都不能再挂请求（API 17+ 提供 isDestroyed）。 */
+    @Nullable
+    private static Activity aliveOrNull(Activity activity) {
+        return (activity.isFinishing() || activity.isDestroyed()) ? null : activity;
     }
 
     private static boolean isBlank(@Nullable String value) {
@@ -164,13 +167,5 @@ public final class ImageLoader {
     /** 图片加载结束（成功或失败）后的回调。 */
     public interface LoadCallback {
         void onFinished();
-    }
-
-    /**
-     * 判断宿主 Activity 是否还活着；供 Adapter 在绑定前做一次快速判断。
-     * 这里保留 AppCompatActivity 引用是为了让调用方明确「宿主都是 AppCompatActivity」。
-     */
-    static boolean isHostAlive(@Nullable AppCompatActivity activity) {
-        return activity != null && !activity.isFinishing() && !activity.isDestroyed();
     }
 }

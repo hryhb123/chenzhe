@@ -19,29 +19,46 @@
         <activity
             android:name=".MainActivity"
             android:exported="true"
-            android:label="@string/app_name">
+            android:label="@string/app_name"
+            android:launchMode="singleTop">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
 
+        <!-- singleTop + onNewIntent：首页快速连点同一卡片不会叠两层详情 -->
         <activity
             android:name=".ui.detail.MovieDetailActivity"
             android:exported="false"
             android:label="@string/detail_title"
+            android:launchMode="singleTop"
             android:parentActivityName=".MainActivity" />
 
         <activity
             android:name=".ui.watchlist.WatchlistActivity"
             android:exported="false"
             android:label="@string/watchlist_title"
+            android:launchMode="singleTop"
             android:parentActivityName=".MainActivity" />
 
-        <!-- 桌面小组件：APPWIDGET_UPDATE 由系统发出（添加实例 / 周期刷新 / 开机恢复） -->
+        <!-- 小组件配置页：exported 是必须的（由启动器在添加实例时拉起），
+             只接受系统携带 EXTRA_APPWIDGET_ID 的 ACTION_APPWIDGET_CONFIGURE 调用 -->
+        <activity
+            android:name=".widget.WidgetConfigureActivity"
+            android:exported="true"
+            android:label="@string/widget_configure_title">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_CONFIGURE" />
+            </intent-filter>
+        </activity>
+
+        <!-- 桌面小组件：APPWIDGET_UPDATE 由系统发出（添加实例 / 周期刷新 / 开机恢复）。
+             AppWidgetProvider 必须 exported="true"，否则启动器枚举不到（刷新广播仍走显式 component + 自有 action，安全） -->
         <receiver
             android:name=".widget.MovieWidgetProvider"
-            android:exported="false">
+            android:exported="true"
+            android:label="@string/widget_label">
             <intent-filter>
                 <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
             </intent-filter>

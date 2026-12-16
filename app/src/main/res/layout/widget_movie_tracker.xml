@@ -89,6 +89,7 @@
     </LinearLayout>
 
     <TextView
+        android:id="@+id/widget_divider_reminders"
         android:layout_width="match_parent"
         android:layout_height="1dp"
         android:layout_marginTop="10dp"
@@ -96,6 +97,7 @@
 
     <!-- 即将上映提醒 -->
     <LinearLayout
+        android:id="@+id/widget_reminders_header"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:layout_marginTop="10dp"
@@ -255,6 +257,7 @@
     </LinearLayout>
 
     <TextView
+        android:id="@+id/widget_divider_rating"
         android:layout_width="match_parent"
         android:layout_height="1dp"
         android:layout_marginTop="10dp"

@@ -71,6 +71,8 @@
     <string name="reminder_hint_due_soon">已到提醒时间，等待后台任务发送（≤15 分钟）</string>
     <string name="reminder_warn_no_permission">未开启通知权限，提醒无法送达（App 其他功能不受影响）；点按钮可重新授权</string>
     <string name="reminder_error_no_date">该影视没有上映日期，无法设置提醒</string>
+    <string name="reminder_error_save">保存提醒失败：%1$s</string>
+    <string name="reminder_error_disable">关闭提醒失败：%1$s</string>
     <string name="toast_reminder_on">已设置上映提醒</string>
     <string name="toast_reminder_off">已关闭上映提醒</string>
     <string name="reminder_notify_title">《%1$s》上映提醒</string>
@@ -84,7 +86,6 @@
     <string name="widget_label">影视追踪 · 我的看单</string>
     <string name="widget_description">看单数量、最近的提醒与评分，一键直达</string>
     <string name="widget_section_watchlist">我的看单</string>
-    <string name="widget_empty_watchlist">还没有看单，点我去添加</string>
     <string name="widget_watchlist_count">%1$d</string>
     <string name="widget_reminders_title">即将上映提醒</string>
     <string name="widget_reminders_empty">暂无提醒，去详情页设置</string>
@@ -101,4 +102,15 @@
     <string name="widget_watchlist_empty_hint">点我添加 ›</string>
     <string name="widget_action_refresh">刷新小组件</string>
     <string name="widget_app_title">影视追踪</string>
+    <string name="widget_configure_title">小组件设置</string>
+    <string name="widget_configure_desc">选择这个小组件实例要展示的内容，看单数量始终显示。</string>
+    <string name="widget_configure_reminders">显示「即将上映提醒」</string>
+    <string name="widget_configure_rating">显示「最近评分」</string>
+    <string name="widget_configure_note">每个小组件实例可以单独设置，互不影响。</string>
+    <string name="widget_configure_save">完成</string>
+    <string name="stats_summary">共 %1$d 部 · 已评分 %2$d 部 · 平均分 %3$s</string>
+    <string name="stats_genres">类型分布：%1$s</string>
+    <string name="stats_avg_none">—</string>
+    <string name="detail_error_invalid_id">影视 ID 无效，无法加载详情</string>
+    <string name="detail_vote_count">（%1$d 人评分）</string>
 </resources>

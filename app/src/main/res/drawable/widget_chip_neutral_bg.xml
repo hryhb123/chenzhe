@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 已提醒胶囊：中性灰底，与琥珀色「N 天后 / 今天」区分，弱化已处理项 -->
+<shape xmlns:android="http://schemas.android.com/apk/res/android"
+    android:shape="rectangle">
+    <solid android:color="@color/widget_chip_neutral_bg" />
+    <corners android:radius="8dp" />
+</shape>

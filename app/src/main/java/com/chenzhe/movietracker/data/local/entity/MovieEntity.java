@@ -34,14 +34,19 @@ public class MovieEntity {
     @ColumnInfo(name = "overview")
     private String overview;
 
+    /** TMDb 类型 id 列表，逗号分隔存储（如 "28,12"）；旧数据或 mock 数据可为空。 */
+    @ColumnInfo(name = "genre_ids")
+    private String genreIds;
+
     public MovieEntity(int id, @NonNull String title, String posterPath, String releaseDate,
-                       double voteAverage, String overview) {
+                       double voteAverage, String overview, String genreIds) {
         this.id = id;
         this.title = title == null ? "" : title;
         this.posterPath = posterPath;
         this.releaseDate = releaseDate;
         this.voteAverage = voteAverage;
         this.overview = overview;
+        this.genreIds = genreIds;
     }
 
     public int getId() {
@@ -91,6 +96,14 @@ public class MovieEntity {
 
     public void setOverview(String overview) {
         this.overview = overview;
+    }
+
+    public String getGenreIds() {
+        return genreIds;
+    }
+
+    public void setGenreIds(String genreIds) {
+        this.genreIds = genreIds;
     }
 
     /** 只取年份用于列表展示，形如 "2024"；没有日期时返回空串。 */

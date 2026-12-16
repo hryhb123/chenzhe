@@ -41,14 +41,16 @@ public class MovieDetailViewModel extends AndroidViewModel {
     private final WatchlistRepository watchlistRepository;
     private final ReminderRepository reminderRepository;
 
-    /** 是否在「想看」看单中；首次查询完成前为 null。 */
-    private LiveData<Boolean> inWatchlist;
-
-    /** 我的评分；没打分为 null。 */
-    private LiveData<Integer> myScore;
-
-    /** 上映提醒行；从未设置过时为 null。 */
-    private LiveData<ReminderEntity> reminder;
+    /**
+     * 本地状态统一经 Mediator 转发：onNewIntent 换绑另一部影视时只需切源，
+     * Activity 里 onCreate 注册的观察器始终有效。
+     */
+    private final MediatorLiveData<Boolean> inWatchlist = new MediatorLiveData<>();
+    private final MediatorLiveData<Integer> myScore = new MediatorLiveData<>();
+    private final MediatorLiveData<ReminderEntity> reminder = new MediatorLiveData<>();
+    private LiveData<Boolean> inWatchlistSource;
+    private LiveData<Integer> myScoreSource;
+    private LiveData<ReminderEntity> reminderSource;
 
     /** 两个仓库的错误统一并到一个流，界面只需观察一处。 */
     private final MediatorLiveData<String> mergedError = new MediatorLiveData<>();
@@ -102,16 +104,29 @@ public class MovieDetailViewModel extends AndroidViewModel {
 
     // ------------------------------------------------------------ 看单与评分
 
-    /** 绑定某部影视的本地状态（看单 + 我的评分 + 上映提醒），进行一次性观察。 */
+    /** 绑定某部影视的本地状态（看单 + 我的评分 + 上映提醒），换片时切换数据源。 */
     public void bindLocalState(int movieId) {
-        if (movieId == boundMovieId && inWatchlist != null && myScore != null
-                && reminder != null) {
+        if (movieId == boundMovieId && inWatchlistSource != null) {
             return;
         }
         boundMovieId = movieId;
-        inWatchlist = watchlistRepository.observeInWatchlist(movieId);
-        myScore = watchlistRepository.observeMyScore(movieId);
-        reminder = reminderRepository.observeReminder(movieId);
+        if (inWatchlistSource != null) {
+            inWatchlist.removeSource(inWatchlistSource);
+        }
+        inWatchlistSource = watchlistRepository.observeInWatchlist(movieId);
+        inWatchlist.addSource(inWatchlistSource, inWatchlist::setValue);
+
+        if (myScoreSource != null) {
+            myScore.removeSource(myScoreSource);
+        }
+        myScoreSource = watchlistRepository.observeMyScore(movieId);
+        myScore.addSource(myScoreSource, myScore::setValue);
+
+        if (reminderSource != null) {
+            reminder.removeSource(reminderSource);
+        }
+        reminderSource = reminderRepository.observeReminder(movieId);
+        reminder.addSource(reminderSource, reminder::setValue);
     }
 
     public LiveData<Boolean> getInWatchlist() {
@@ -132,6 +147,7 @@ public class MovieDetailViewModel extends AndroidViewModel {
 
     public void clearError() {
         watchlistRepository.clearError();
+        reminderRepository.clearError();
         mergedError.setValue(null);
     }
 
