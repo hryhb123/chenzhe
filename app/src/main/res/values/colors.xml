@@ -30,4 +30,13 @@
     <color name="widget_chip_neutral_bg">#14FFFFFF</color>
     <color name="widget_chip_text_muted">#7E8A9D</color>
     <color name="widget_poster_empty">#26FFFFFF</color>
+
+    <!-- 开场动画（场记板） -->
+    <color name="splash_top">#FF242C44</color>
+    <color name="splash_bottom">#FF141827</color>
+    <color name="splash_title">#FFFFFFFF</color>
+    <color name="splash_slogan">#B3FFFFFF</color>
+    <color name="splash_credit">#66FFFFFF</color>
+    <color name="clapper_stripe">#FFF2F2F5</color>
+    <color name="clapper_board">#FFEAE4D6</color>
 </resources>

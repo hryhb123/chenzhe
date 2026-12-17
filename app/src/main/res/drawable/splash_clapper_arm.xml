@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 场记板拍板：深色圆角条 + 白色斜纹（clip-path 裁圆角） -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="168dp"
+    android:height="40dp"
+    android:viewportWidth="120"
+    android:viewportHeight="28">
+    <path
+        android:fillColor="#17171C"
+        android:pathData="M6,0 L114,0 A6,6 0 0 1 120,6 L120,22 A6,6 0 0 1 114,28 L6,28 A6,6 0 0 1 0,22 L0,6 A6,6 0 0 1 6,0 Z" />
+    <group>
+        <clip-path android:pathData="M6,0 L114,0 A6,6 0 0 1 120,6 L120,22 A6,6 0 0 1 114,28 L6,28 A6,6 0 0 1 0,22 L0,6 A6,6 0 0 1 6,0 Z" />
+        <path android:fillColor="@color/clapper_stripe" android:pathData="M4,28 L20,0 L32,0 L16,28 Z" />
+        <path android:fillColor="@color/clapper_stripe" android:pathData="M34,28 L50,0 L62,0 L46,28 Z" />
+        <path android:fillColor="@color/clapper_stripe" android:pathData="M64,28 L80,0 L92,0 L76,28 Z" />
+        <path android:fillColor="@color/clapper_stripe" android:pathData="M94,28 L110,0 L122,0 L106,28 Z" />
+    </group>
+</vector>

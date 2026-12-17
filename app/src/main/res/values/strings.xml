@@ -113,4 +113,8 @@
     <string name="stats_avg_none">—</string>
     <string name="detail_error_invalid_id">影视 ID 无效，无法加载详情</string>
     <string name="detail_vote_count">（%1$d 人评分）</string>
+
+    <!-- 开场动画 -->
+    <string name="splash_slogan">记录每一部想看的电影</string>
+    <string name="splash_credit">数据来源 · TMDb</string>
 </resources>

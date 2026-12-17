@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 场记板板身：浅色板 + 三行记录线（最后一行品牌色点缀） -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="168dp"
+    android:height="118dp"
+    android:viewportWidth="120"
+    android:viewportHeight="84">
+    <path
+        android:fillColor="@color/clapper_board"
+        android:pathData="M8,0 L112,0 A8,8 0 0 1 120,8 L120,76 A8,8 0 0 1 112,84 L8,84 A8,8 0 0 1 0,76 L0,8 A8,8 0 0 1 8,0 Z" />
+    <path android:fillColor="#E6FFFFFF" android:pathData="M18,20 L102,20 A4,4 0 0 1 102,28 L18,28 A4,4 0 0 1 18,20 Z" />
+    <path android:fillColor="#E6FFFFFF" android:pathData="M18,40 L82,40 A4,4 0 0 1 82,48 L18,48 A4,4 0 0 1 18,40 Z" />
+    <path android:fillColor="#CC3F51B5" android:pathData="M18,60 L62,60 A4,4 0 0 1 62,68 L18,68 A4,4 0 0 1 18,60 Z" />
+</vector>
