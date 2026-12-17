@@ -24,3 +24,6 @@ Thumbs.db
 captures/
 
 # Room 导出的 schema 要入库：迁移 SQL 以版本间 JSON 差异为准，评审也靠它
+
+# IDE 自动生成的 daemon 工具链钉死文件（本地构建用，不入库）
+gradle/gradle-daemon-jvm.properties
