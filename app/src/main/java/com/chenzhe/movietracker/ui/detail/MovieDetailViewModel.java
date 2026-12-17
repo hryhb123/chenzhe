@@ -26,6 +26,7 @@ import com.chenzhe.movietracker.ui.common.UiState;
 public class MovieDetailViewModel extends AndroidViewModel {
 
     private final MutableLiveData<UiState<MovieDetail>> state = new MutableLiveData<>();
+    private final MutableLiveData<Boolean> offlineHint = new MutableLiveData<>(false);
 
     private MovieRepository.Handle requestHandle;
 
@@ -75,6 +76,11 @@ public class MovieDetailViewModel extends AndroidViewModel {
         return state;
     }
 
+    /** 详情是否来自离线缓存（断网降级），视图层据此提示。 */
+    public LiveData<Boolean> getOfflineHint() {
+        return offlineHint;
+    }
+
     /** 加载指定影视的详情；同一部电影且已成功加载过时不重复请求。 */
     public void loadMovieDetail(int movieId) {
         if (movieId == loadedId && state.getValue() != null
@@ -88,18 +94,32 @@ public class MovieDetailViewModel extends AndroidViewModel {
                 .loadMovieDetail(movieId, new MovieRepository.ResultCallback<MovieDetail>() {
                     @Override
                     public void onSuccess(MovieDetail data) {
-                        if (data == null) {
-                            state.postValue(UiState.empty());
-                        } else {
-                            state.postValue(UiState.success(data));
-                        }
+                        offlineHint.postValue(false);
+                        renderDetail(data);
+                    }
+
+                    @Override
+                    public void onOfflineSuccess(MovieDetail data) {
+                        // 不能复用 onSuccess：它会把提示位覆写回 false
+                        offlineHint.postValue(true);
+                        renderDetail(data);
                     }
 
                     @Override
                     public void onError(String message) {
+                        offlineHint.postValue(false);
                         state.postValue(UiState.error(message));
                     }
                 });
+    }
+
+    /** 在线/离线成功共用的详情渲染。 */
+    private void renderDetail(MovieDetail data) {
+        if (data == null) {
+            state.postValue(UiState.empty());
+        } else {
+            state.postValue(UiState.success(data));
+        }
     }
 
     // ------------------------------------------------------------ 看单与评分

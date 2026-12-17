@@ -39,6 +39,11 @@ public final class MovieRepository {
     public interface ResultCallback<T> {
         void onSuccess(T data);
 
+        /** 断网降级：数据来自本地磁盘缓存（上次联网时的响应），UI 可据此提示离线态。 */
+        default void onOfflineSuccess(T data) {
+            onSuccess(data);
+        }
+
         void onError(String message);
     }
 
@@ -99,7 +104,11 @@ public final class MovieRepository {
                                    @NonNull Response<MovieListResponse> response) {
                 MovieListResponse body = response.body();
                 if (response.isSuccessful() && body != null) {
-                    callback.onSuccess(body.getResults());
+                    if (isOffline(response)) {
+                        callback.onOfflineSuccess(body.getResults());
+                    } else {
+                        callback.onSuccess(body.getResults());
+                    }
                 } else {
                     callback.onError("服务器返回异常（HTTP " + response.code() + "）");
                 }
@@ -130,7 +139,11 @@ public final class MovieRepository {
                                    @NonNull Response<MovieDetail> response) {
                 MovieDetail body = response.body();
                 if (response.isSuccessful() && body != null) {
-                    callback.onSuccess(body);
+                    if (isOffline(response)) {
+                        callback.onOfflineSuccess(body);
+                    } else {
+                        callback.onSuccess(body);
+                    }
                 } else {
                     callback.onError("服务器返回异常（HTTP " + response.code() + "）");
                 }
@@ -211,6 +224,11 @@ public final class MovieRepository {
             }
         });
         return () -> future.cancel(true);
+    }
+
+    /** 网络层降级标记：STALE_IF_ERROR 拦截器给缓存响应打的头。 */
+    private static boolean isOffline(retrofit2.Response<?> response) {
+        return "1".equals(response.raw().header("X-MT-Offline"));
     }
 
     /** 把底层异常翻译成用户能看懂的提示，避免把堆栈直接甩给用户。 */

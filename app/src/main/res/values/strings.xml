@@ -4,6 +4,7 @@
 
     <!-- 示例数据提示 -->
     <string name="mock_notice">当前为示例数据（未配置 TMDb Key），配置后自动切换真实接口</string>
+    <string name="offline_notice">网络不可用，当前显示的是上次联网时的缓存数据</string>
 
     <!-- 列表页状态 -->
     <string name="state_loading">加载中…</string>

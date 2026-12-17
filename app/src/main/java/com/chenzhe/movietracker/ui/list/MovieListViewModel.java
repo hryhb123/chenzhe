@@ -27,6 +27,7 @@ public class MovieListViewModel extends ViewModel {
 
     private final MutableLiveData<UiState<List<Movie>>> state = new MutableLiveData<>();
     private final MutableLiveData<String> activeQuery = new MutableLiveData<>("");
+    private final MutableLiveData<Boolean> offlineHint = new MutableLiveData<>(false);
 
     private MovieRepository.Handle requestHandle;
 
@@ -35,6 +36,11 @@ public class MovieListViewModel extends ViewModel {
 
     public LiveData<UiState<List<Movie>>> getState() {
         return state;
+    }
+
+    /** 当前列表是否来自离线缓存（网络失败后的降级数据），视图层据此显示提示条。 */
+    public LiveData<Boolean> getOfflineHint() {
+        return offlineHint;
     }
 
     /** 加载热门影视列表；重复调用会先取消上一次未完成的请求。 */
@@ -47,15 +53,20 @@ public class MovieListViewModel extends ViewModel {
                 .loadPopularMovies(new MovieRepository.ResultCallback<List<Movie>>() {
                     @Override
                     public void onSuccess(List<Movie> data) {
-                        if (data == null || data.isEmpty()) {
-                            state.postValue(UiState.empty());
-                        } else {
-                            state.postValue(UiState.success(data));
-                        }
+                        offlineHint.postValue(false);
+                        renderData(data);
+                    }
+
+                    @Override
+                    public void onOfflineSuccess(List<Movie> data) {
+                        // 不能复用 onSuccess：它会把提示位覆写回 false
+                        offlineHint.postValue(true);
+                        renderData(data);
                     }
 
                     @Override
                     public void onError(String message) {
+                        offlineHint.postValue(false);
                         state.postValue(UiState.error(message));
                     }
                 });
@@ -86,15 +97,20 @@ public class MovieListViewModel extends ViewModel {
                 .loadSearchResults(keyword, new MovieRepository.ResultCallback<List<Movie>>() {
                     @Override
                     public void onSuccess(List<Movie> data) {
-                        if (data == null || data.isEmpty()) {
-                            state.postValue(UiState.empty());
-                        } else {
-                            state.postValue(UiState.success(data));
-                        }
+                        offlineHint.postValue(false);
+                        renderData(data);
+                    }
+
+                    @Override
+                    public void onOfflineSuccess(List<Movie> data) {
+                        // 不能复用 onSuccess：它会把提示位覆写回 false
+                        offlineHint.postValue(true);
+                        renderData(data);
                     }
 
                     @Override
                     public void onError(String message) {
+                        offlineHint.postValue(false);
                         state.postValue(UiState.error(message));
                     }
                 });
@@ -103,6 +119,15 @@ public class MovieListViewModel extends ViewModel {
     /** 当前搜索词；空串表示处于「热门列表」态。视图层据此区分空结果文案。 */
     public LiveData<String> getActiveQuery() {
         return activeQuery;
+    }
+
+    /** 在线/离线成功共用的渲染:空数据走空态,非空走列表。 */
+    private void renderData(List<Movie> data) {
+        if (data == null || data.isEmpty()) {
+            state.postValue(UiState.empty());
+        } else {
+            state.postValue(UiState.success(data));
+        }
     }
 
     private void cancelPendingSearch() {

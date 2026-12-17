@@ -49,6 +49,22 @@ public class MainActivity extends AppCompatActivity implements MovieAdapter.OnMo
     /** 当前搜索词（与 ViewModel 同步），只用于渲染空结果文案。 */
     private String activeQuery = "";
 
+    private boolean keylessMode;
+    private boolean offlineData;
+
+    /** 示例数据 / 离线缓存两种提示互斥，示例模式优先展示。 */
+    private void renderNotice() {
+        if (keylessMode) {
+            mockNoticeView.setText(R.string.mock_notice);
+            mockNoticeView.setVisibility(View.VISIBLE);
+        } else if (offlineData) {
+            mockNoticeView.setText(R.string.offline_notice);
+            mockNoticeView.setVisibility(View.VISIBLE);
+        } else {
+            mockNoticeView.setVisibility(View.GONE);
+        }
+    }
+
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
@@ -81,11 +97,16 @@ public class MainActivity extends AppCompatActivity implements MovieAdapter.OnMo
             }
         });
 
-        // 未配置 Key 时明确告知当前是示例数据，避免误以为「真实数据加载失败」
-        mockNoticeView.setVisibility(ApiConfig.hasApiKey() ? View.GONE : View.VISIBLE);
+        // 提示条两种来源：未配置 Key（示例数据）/ 断网降级（离线缓存），复用同一条
+        keylessMode = !ApiConfig.hasApiKey();
 
         viewModel = new ViewModelProvider(this).get(MovieListViewModel.class);
         viewModel.getState().observe(this, this::render);
+        viewModel.getOfflineHint().observe(this, offline -> {
+            offlineData = offline != null && offline;
+            renderNotice();
+        });
+        renderNotice();
         viewModel.getActiveQuery().observe(this, query -> {
             activeQuery = query == null ? "" : query;
             // 旋转后本观察器晚于状态观察器就绪：空态文案要按恢复的搜索词重算一次

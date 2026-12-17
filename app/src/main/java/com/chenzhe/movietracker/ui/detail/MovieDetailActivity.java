@@ -190,6 +190,11 @@ public class MovieDetailActivity extends AppCompatActivity {
         viewModel = new ViewModelProvider(this).get(MovieDetailViewModel.class);
         viewModel.bindLocalState(movieId);
         viewModel.getState().observe(this, this::render);
+        viewModel.getOfflineHint().observe(this, offline -> {
+            if (offline != null && offline) {
+                Toast.makeText(this, R.string.offline_notice, Toast.LENGTH_SHORT).show();
+            }
+        });
 
         // 看单状态：数据库一变化（本页或看单页操作）就自动回调，按钮文字随之切换
         viewModel.getInWatchlist().observe(this, value -> {
