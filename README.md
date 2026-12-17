@@ -17,6 +17,8 @@
 | 4 | Glide 统一图片入口 + 磁盘缓存 + 断网可显示缓存海报 | ✅ |
 | 5 | 上映提醒：Room 提醒表 + WorkManager 周期任务 + 通知 + 权限降级 | ✅ |
 | 6 | 搜索 / 桌面小组件 | ✅ |
+| 7 | 开屏动画：场记板 SplashActivity（冷启动入口，可跳过） | ✅ |
+| 8 | 离线兜底：响应磁盘缓存 + stale-if-error 降级 + 离线提示 | ✅ |
 
 ## TMDb API Key 申请与配置
 
@@ -224,6 +226,18 @@ SQLite 的 `REPLACE` 实现是「先 DELETE 再 INSERT」，会触发子表 `ON 
   否则 `FLAG_UPDATE_CURRENT` 会让不同区域的 PendingIntent 互相覆盖（点了提醒行却跳看单页）。
 - 小组件独立于 App 进程：`am force-stop` 主应用后宿主自动重建绑定并重渲染，不崩、不留白；
   飞行模式下冷渲染照常出数据（Room 本地库 + Glide 磁盘缓存海报，全程零网络请求）。
+
+## 开屏动画（步骤 7）
+
+- `SplashActivity` 为 LAUNCHER 冷启动入口：场记板合板动画 → 标题浮现 → 淡出进入首页；动画期间按返回键可直接跳过。
+- `MainActivity` 不再是 launcher 入口，但保持 `exported` 方便 adb 直达测试。
+
+## 离线兜底（步骤 8）
+
+- 双层缓存：Glide 图片缓存（步骤 4）之外，本步为 **TMDb 接口响应**增加 OkHttp 磁盘缓存。
+- TMDb 响应默认 `Cache-Control: no-store`，应用层拦截器改写为 `public, max-age=300` 后落盘（`cache/tmdb-http`，上限 50 MB，属系统可回收目录）。
+- 断网降级（stale-if-error）：请求抛出 IOException 时，以 `only-if-cached, max-stale=30d` 重试一次；命中缓存则给响应打 `X-MT-Offline` 标记；缓存未命中（HTTP 504）则抛出原始网络错误，走正常错误态，不假装离线。
+- UI 提示：首页显示「当前离线，展示的是缓存数据」提示条（与"未配置 Key 用示例数据"提示复用同一条，示例模式优先）；详情页以 Toast 提示。断网时看单 / 评分 / 提醒等本地功能不受影响（Room 本地库）。
 
 ## 目录结构
 
