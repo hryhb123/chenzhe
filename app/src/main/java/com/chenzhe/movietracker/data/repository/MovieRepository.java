@@ -231,8 +231,8 @@ public final class MovieRepository {
         return "1".equals(response.raw().header("X-MT-Offline"));
     }
 
-    /** 把底层异常翻译成用户能看懂的提示，避免把堆栈直接甩给用户。 */
-    private static String friendlyMessage(Throwable t) {
+    /** 把底层异常翻译成用户能看懂的提示，避免把堆栈直接甩给用户。包内可见以便单测。 */
+    static String friendlyMessage(Throwable t) {
         if (t instanceof IOException) {
             return "网络连接失败，请检查网络或代理设置后重试";
         }
