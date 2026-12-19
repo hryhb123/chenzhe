@@ -19,6 +19,26 @@
 | 6 | 搜索 / 桌面小组件 | ✅ |
 | 7 | 开屏动画：场记板 SplashActivity（冷启动入口，可跳过） | ✅ |
 | 8 | 离线兜底：响应磁盘缓存 + stale-if-error 降级 + 离线提示 | ✅ |
+| 9 | 界面扩充：三榜单 Tab、评分徽标、沉浸式详情、下拉刷新、看单角标、转场动画 | ✅ |
+
+## 功能演示
+
+https://github.com/hryhb123/chenzhe/blob/main/docs/demo.mp4
+
+| 首页：看单角标 + 评分徽标 | 下拉刷新（旧列表不清空） | 详情页：沉浸式头图改版 |
+| --- | --- | --- |
+| ![首页](docs/screenshots/home_watchlist_flag.jpg) | ![下拉刷新](docs/screenshots/pull_refresh.jpg) | ![详情](docs/screenshots/detail_dune.jpg) |
+
+## 界面扩充（步骤 9）
+
+在既有功能之上做的第二轮体验打磨，全部纯客户端改动：
+
+- **首页三榜单 Tab**：正在热门（TMDb popularity 原序）/ 高分榜（本地评分降序）/ 即将上映（上映日 > 今天、日期升序）。切 Tab 纯内存过滤，不再发网络请求；下拉刷新保持当前语境。
+- **卡片信息升级**：海报左上评分徽标（★ 7.3），标题下「年份 · 类型1/类型2」行；**已在看单的影片海报右上显示「在看单」蓝色胶囊**——数据来自 `WatchlistRepository.observeWatchedIds()`（Room LiveData），加/移出看单实时翻转，无需手动刷新。
+- **详情页沉浸式改版**：头图铺满状态栏（InsetsHelper 适配）、评分圆环 + 人数、上映状态胶囊、类型 chips、基本信息 2×2 卡、剧情简介、「我的操作」区（看单 / 提醒 / 评分 / 分享）。
+- **下拉刷新（SwipeRefreshLayout）**：只在列表已有内容时可拉；刷新期间旧数据保持展示、顶部小圈指示，失败不清列表（配合步骤 8 的离线兜底，断网下拉走缓存降级）。
+- **Activity 转场动画**：`res/anim` 四件套（open 右滑淡入 / close 回退），统一挂在主题 `windowAnimationStyle`；开屏动画主题保持无转场，避免叠两层动画。
+- **踩坑记录**：`render()` 里给 `swipeRefresh.setEnabled()` 传的是**渲染前**的旧值——首次 SUCCESS 帧旧值还是 `false`，之后没有新回调纠正，下拉刷新会永远禁用；要用**重算后**的 `listReady`。定位靠 `uiautomator dump` 读控件 `enabled` 属性，而不是猜。
 
 ## TMDb API Key 申请与配置
 
@@ -282,10 +302,12 @@ MovieTracker/
 
 ```bash
 # 命令行构建（Windows）
-gradlew.bat :app:assembleDebug
+gradlew.bat :app:assembleDebug      # 调试包
+gradlew.bat :app:assembleRelease    # 交付包（复用 debug 签名，可直接安装）
 
 # 产物
 app/build/outputs/apk/debug/app-debug.apk
+app/build/outputs/apk/release/app-release.apk
 ```
 
 或用 Android Studio 打开本目录，直接 Run `app` 配置。
