@@ -60,6 +60,24 @@
                 android:textSize="11sp"
                 android:textStyle="bold"
                 tools:text="★ 8.4" />
+
+            <!-- 已收藏进看单的影片,右上角挂一枚小角标 -->
+            <TextView
+                android:id="@+id/text_watchlist_flag"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_gravity="top|end"
+                android:layout_margin="8dp"
+                android:background="@drawable/bg_watchlist_flag"
+                android:paddingStart="7dp"
+                android:paddingTop="2dp"
+                android:paddingEnd="7dp"
+                android:paddingBottom="2dp"
+                android:text="@string/card_in_watchlist"
+                android:textColor="@color/badge_text"
+                android:textSize="10sp"
+                android:visibility="gone"
+                tools:visibility="visible" />
         </FrameLayout>
 
         <TextView

@@ -62,6 +62,7 @@ dependencies {
     implementation libs.material
     implementation libs.androidx.constraintlayout
     implementation libs.androidx.recyclerview
+    implementation libs.androidx.swiperefresh
 
     // Jetpack
     implementation libs.androidx.lifecycle.runtime

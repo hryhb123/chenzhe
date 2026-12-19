@@ -46,6 +46,7 @@ public class MainActivity extends AppCompatActivity implements MovieAdapter.OnMo
     private TextView emptyDescView;
     private TextView mockNoticeView;
     private com.google.android.material.tabs.TabLayout tabs;
+    private androidx.swiperefreshlayout.widget.SwipeRefreshLayout swipeRefresh;
 
     /** 当前搜索词（与 ViewModel 同步），只用于渲染空结果文案。 */
     private String activeQuery = "";
@@ -89,6 +90,19 @@ public class MainActivity extends AppCompatActivity implements MovieAdapter.OnMo
         emptyDescView = findViewById(R.id.text_empty_desc);
         mockNoticeView = findViewById(R.id.text_mock_notice);
         tabs = findViewById(R.id.tabs_category);
+
+        // 下拉刷新：只在列表已有内容时可拉，避免空态误触
+        swipeRefresh = findViewById(R.id.swipe_refresh);
+        swipeRefresh.setColorSchemeColors(
+                androidx.core.content.ContextCompat.getColor(this, R.color.brand_primary));
+        swipeRefresh.setEnabled(false);
+        swipeRefresh.setOnRefreshListener(() -> {
+            if (activeQuery.isEmpty()) {
+                viewModel.loadPopularMovies();
+            } else {
+                viewModel.searchNow(activeQuery);
+            }
+        });
         tabs.addOnTabSelectedListener(new com.google.android.material.tabs.TabLayout.OnTabSelectedListener() {
             @Override
             public void onTabSelected(com.google.android.material.tabs.TabLayout.Tab tab) {
@@ -112,6 +126,10 @@ public class MainActivity extends AppCompatActivity implements MovieAdapter.OnMo
         recyclerView.setLayoutManager(new GridLayoutManager(this, 2));
         recyclerView.setAdapter(adapter);
         recyclerView.setHasFixedSize(true);
+
+        // 看单变化实时反映到卡片角标(Room LiveData 自动推)
+        com.chenzhe.movietracker.data.repository.WatchlistRepository.get(this)
+                .observeWatchedIds().observe(this, adapter::setWatchedIds);
 
         findViewById(R.id.button_retry).setOnClickListener(v -> {
             // 错误重试保持当前语境：搜索态重搜，热门态重载
@@ -149,18 +167,24 @@ public class MainActivity extends AppCompatActivity implements MovieAdapter.OnMo
         if (state == null) {
             return;
         }
+        boolean hadList = listReady;
         boolean loading = state.status == UiState.Status.LOADING;
         boolean empty = state.status == UiState.Status.EMPTY;
         boolean error = state.status == UiState.Status.ERROR;
         boolean success = state.status == UiState.Status.SUCCESS;
 
-        loadingView.setVisibility(loading ? View.VISIBLE : View.GONE);
-        errorView.setVisibility(error ? View.VISIBLE : View.GONE);
         listReady = success && state.data != null && !state.data.isEmpty();
+        // 有旧数据时下拉刷新不清空列表：大转圈收起、让位给顶部刷新指示器
+        loadingView.setVisibility(loading && !hadList ? View.VISIBLE : View.GONE);
+        errorView.setVisibility(error ? View.VISIBLE : View.GONE);
+        swipeRefresh.setEnabled(listReady);
+        swipeRefresh.setRefreshing(loading && hadList);
 
         if (loading) {
             // 重新加载时先收起旧列表，避免加载圈叠在残影上
-            recyclerView.setVisibility(View.GONE);
+            if (!hadList) {
+                recyclerView.setVisibility(View.GONE);
+            }
             emptyView.setVisibility(View.GONE);
         }
         if (success) {

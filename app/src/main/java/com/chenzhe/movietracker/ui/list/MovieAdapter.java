@@ -51,9 +51,22 @@ public class MovieAdapter extends ListAdapter<Movie, MovieAdapter.MovieViewHolde
 
     private final OnMovieClickListener listener;
 
+    /** 已在看单里的影片 id 集合,驱动卡片右上角「在看单」角标。 */
+    private java.util.Set<Integer> watchedIds = java.util.Collections.emptySet();
+
     public MovieAdapter(OnMovieClickListener listener) {
         super(DIFF_CALLBACK);
         this.listener = listener;
+    }
+
+    /** 看单变化时整体刷一次:集合很小,notifyDataSetChanged 足够便宜。 */
+    public void setWatchedIds(java.util.Set<Integer> ids) {
+        java.util.Set<Integer> next = ids == null ? java.util.Collections.emptySet() : ids;
+        if (next.equals(watchedIds)) {
+            return;
+        }
+        watchedIds = next;
+        notifyDataSetChanged();
     }
 
     @NonNull
@@ -67,7 +80,7 @@ public class MovieAdapter extends ListAdapter<Movie, MovieAdapter.MovieViewHolde
     @Override
     public void onBindViewHolder(@NonNull MovieViewHolder holder, int position) {
         Movie movie = getItem(position);
-        holder.bind(movie);
+        holder.bind(movie, watchedIds.contains(movie.getId()));
         holder.itemView.setOnClickListener(v -> {
             if (listener != null) {
                 listener.onMovieClick(movie);
@@ -92,6 +105,7 @@ public class MovieAdapter extends ListAdapter<Movie, MovieAdapter.MovieViewHolde
         private final ImageView posterView;
         private final ImageView posterPlaceholderView;
         private final TextView ratingBadgeView;
+        private final TextView watchlistFlagView;
         private final TextView titleView;
         private final TextView metaView;
 
@@ -100,12 +114,14 @@ public class MovieAdapter extends ListAdapter<Movie, MovieAdapter.MovieViewHolde
             posterView = itemView.findViewById(R.id.image_poster);
             posterPlaceholderView = itemView.findViewById(R.id.image_poster_placeholder);
             ratingBadgeView = itemView.findViewById(R.id.text_rating_badge);
+            watchlistFlagView = itemView.findViewById(R.id.text_watchlist_flag);
             titleView = itemView.findViewById(R.id.text_title);
             metaView = itemView.findViewById(R.id.text_meta);
         }
 
-        void bind(Movie movie) {
+        void bind(Movie movie, boolean inWatchlist) {
             titleView.setText(movie.getTitle());
+            watchlistFlagView.setVisibility(inWatchlist ? View.VISIBLE : View.GONE);
 
             double vote = movie.getVoteAverage();
             if (vote > 0) {

@@ -121,6 +121,7 @@
 
     <!-- 首页分类页签（对同一份热门数据做本地排序/筛选，不额外请求网络） -->
     <string name="tab_popular">正在热门</string>
+    <string name="card_in_watchlist">在看单</string>
     <string name="tab_top">高分榜</string>
     <string name="tab_upcoming">即将上映</string>
     <string name="tab_empty_upcoming_title">暂无待映新片</string>

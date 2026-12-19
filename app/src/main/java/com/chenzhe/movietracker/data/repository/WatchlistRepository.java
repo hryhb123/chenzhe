@@ -169,6 +169,19 @@ public class WatchlistRepository {
         return watchlistDao.observeCount();
     }
 
+    /** 看单内的影片 id 集合：首页卡片「在看单」角标用，库一变自动推。 */
+    public LiveData<java.util.Set<Integer>> observeWatchedIds() {
+        return Transformations.map(movieDao.observeWatchlist(), rows -> {
+            java.util.Set<Integer> ids = new java.util.HashSet<>();
+            if (rows != null) {
+                for (MovieDao.MovieWithRating row : rows) {
+                    ids.add(row.getId());
+                }
+            }
+            return ids;
+        });
+    }
+
     public LiveData<String> getLastError() {
         return lastError;
     }

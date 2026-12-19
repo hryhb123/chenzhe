@@ -4,6 +4,15 @@
         <item name="colorPrimary">@color/brand_primary</item>
         <item name="android:statusBarColor" tools:targetApi="l">@color/surface_background</item>
         <item name="android:windowLightStatusBar" tools:targetApi="m">true</item>
+        <!-- 全局页面转场:右滑进入/左滑退出,带轻微缩放淡入 -->
+        <item name="android:windowAnimationStyle">@style/Animation.MovieTracker.Activity</item>
+    </style>
+
+    <style name="Animation.MovieTracker.Activity" parent="@android:style/Animation.Activity">
+        <item name="android:activityOpenEnterAnimation">@anim/activity_open_enter</item>
+        <item name="android:activityOpenExitAnimation">@anim/activity_open_exit</item>
+        <item name="android:activityCloseEnterAnimation">@anim/activity_close_enter</item>
+        <item name="android:activityCloseExitAnimation">@anim/activity_close_exit</item>
     </style>
 
     <!-- 开场页主题：系统预览窗直接就是深色渐变背景，冷启动不闪白 -->
@@ -13,5 +22,7 @@
         <item name="android:navigationBarColor" tools:targetApi="l">@color/splash_bottom</item>
         <item name="android:windowLightStatusBar" tools:targetApi="m">false</item>
         <item name="android:windowLightNavigationBar" tools:targetApi="o_mr1">false</item>
+        <!-- 开场页保持系统默认过渡,自己的品牌动画接管 -->
+        <item name="android:windowAnimationStyle">@null</item>
     </style>
 </resources>
