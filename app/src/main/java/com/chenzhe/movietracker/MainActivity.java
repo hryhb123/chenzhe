@@ -45,9 +45,15 @@ public class MainActivity extends AppCompatActivity implements MovieAdapter.OnMo
     private TextView emptyTitleView;
     private TextView emptyDescView;
     private TextView mockNoticeView;
+    private com.google.android.material.tabs.TabLayout tabs;
 
     /** 当前搜索词（与 ViewModel 同步），只用于渲染空结果文案。 */
     private String activeQuery = "";
+
+    /** 接口回传的完整列表；页签只做本地排序/筛选，不重新请求。 */
+    private List<Movie> rawList = java.util.Collections.emptyList();
+    private int currentTab = 0;
+    private boolean listReady = false;
 
     private boolean keylessMode;
     private boolean offlineData;
@@ -82,6 +88,25 @@ public class MainActivity extends AppCompatActivity implements MovieAdapter.OnMo
         emptyTitleView = findViewById(R.id.text_empty_title);
         emptyDescView = findViewById(R.id.text_empty_desc);
         mockNoticeView = findViewById(R.id.text_mock_notice);
+        tabs = findViewById(R.id.tabs_category);
+        tabs.addOnTabSelectedListener(new com.google.android.material.tabs.TabLayout.OnTabSelectedListener() {
+            @Override
+            public void onTabSelected(com.google.android.material.tabs.TabLayout.Tab tab) {
+                currentTab = tab.getPosition();
+                if (listReady) {
+                    renderList();
+                }
+            }
+
+            @Override
+            public void onTabUnselected(com.google.android.material.tabs.TabLayout.Tab tab) {
+            }
+
+            @Override
+            public void onTabReselected(com.google.android.material.tabs.TabLayout.Tab tab) {
+                recyclerView.smoothScrollToPosition(0);
+            }
+        });
 
         adapter = new MovieAdapter(this);
         recyclerView.setLayoutManager(new GridLayoutManager(this, 2));
@@ -130,15 +155,27 @@ public class MainActivity extends AppCompatActivity implements MovieAdapter.OnMo
         boolean success = state.status == UiState.Status.SUCCESS;
 
         loadingView.setVisibility(loading ? View.VISIBLE : View.GONE);
-        emptyView.setVisibility(empty ? View.VISIBLE : View.GONE);
         errorView.setVisibility(error ? View.VISIBLE : View.GONE);
-        recyclerView.setVisibility(success ? View.VISIBLE : View.GONE);
+        listReady = success && state.data != null && !state.data.isEmpty();
 
+        if (loading) {
+            // 重新加载时先收起旧列表，避免加载圈叠在残影上
+            recyclerView.setVisibility(View.GONE);
+            emptyView.setVisibility(View.GONE);
+        }
         if (success) {
-            adapter.submitList(state.data);
+            rawList = state.data;
+            emptyView.setVisibility(View.GONE);
+            renderList();
         } else if (error) {
+            listReady = false;
+            recyclerView.setVisibility(View.GONE);
+            tabs.setVisibility(View.GONE);
             errorMessageView.setText(state.message);
         } else if (empty) {
+            listReady = false;
+            recyclerView.setVisibility(View.GONE);
+            emptyView.setVisibility(empty ? View.VISIBLE : View.GONE);
             // 搜索无结果与「暂无数据」区分展示，避免用户以为列表加载坏了
             if (activeQuery.isEmpty()) {
                 emptyTitleView.setText(R.string.state_empty_title);
@@ -148,6 +185,47 @@ public class MainActivity extends AppCompatActivity implements MovieAdapter.OnMo
                 emptyDescView.setText(R.string.search_empty_desc);
             }
         }
+    }
+
+    /**
+     * 按当前页签渲染列表：热门=原序（TMDb popularity），高分=评分降序，
+     * 待映=上映日期在今天之后、按日期升序。纯内存操作，不触发网络。
+     */
+    private void renderList() {
+        boolean searching = !activeQuery.isEmpty();
+        tabs.setVisibility(searching ? View.GONE : View.VISIBLE);
+
+        List<Movie> shown;
+        if (searching || currentTab == 0) {
+            shown = rawList;
+        } else if (currentTab == 1) {
+            shown = new java.util.ArrayList<>(rawList);
+            java.util.Collections.sort(shown, (a, b) ->
+                    Double.compare(b.getVoteAverage(), a.getVoteAverage()));
+        } else {
+            String today = new java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.US)
+                    .format(new java.util.Date());
+            shown = new java.util.ArrayList<>();
+            for (Movie m : rawList) {
+                String date = m.getReleaseDate();
+                if (date != null && date.length() == 10 && date.compareTo(today) > 0) {
+                    shown.add(m);
+                }
+            }
+            java.util.Collections.sort(shown, (a, b) -> a.getReleaseDate().compareTo(b.getReleaseDate()));
+        }
+
+        // 待映页签筛空：给一句人话，而不是空白网格
+        if (shown.isEmpty() && currentTab == 2) {
+            recyclerView.setVisibility(View.GONE);
+            emptyView.setVisibility(View.VISIBLE);
+            emptyTitleView.setText(R.string.tab_empty_upcoming_title);
+            emptyDescView.setText(R.string.tab_empty_upcoming_desc);
+            return;
+        }
+        emptyView.setVisibility(View.GONE);
+        recyclerView.setVisibility(View.VISIBLE);
+        adapter.submitList(shown);
     }
 
     @Override

@@ -64,8 +64,14 @@ public class MovieDetailActivity extends AppCompatActivity {
     private TextView errorMessageView;
     private TextView titleView;
     private TextView taglineView;
-    private TextView metaView;
-    private TextView genresView;
+    private TextView scoreView;
+    private TextView scoreVotesView;
+    private TextView statusView;
+    private com.google.android.material.chip.ChipGroup chipGroup;
+    private TextView infoDateView;
+    private TextView infoRuntimeView;
+    private TextView infoOriginalView;
+    private TextView infoLanguageView;
     private TextView overviewView;
     private ImageView backdropView;
     private ImageView placeholderView;
@@ -99,6 +105,10 @@ public class MovieDetailActivity extends AppCompatActivity {
 
         Toolbar toolbar = findViewById(R.id.toolbar_detail);
         setSupportActionBar(toolbar);
+        if (getSupportActionBar() != null) {
+            // 标题改压在头图上，工具栏只留返回键
+            getSupportActionBar().setDisplayShowTitleEnabled(false);
+        }
         toolbar.setNavigationOnClickListener(v -> finish());
         setTitle(initialTitle == null ? getString(R.string.detail_title) : initialTitle);
 
@@ -110,8 +120,14 @@ public class MovieDetailActivity extends AppCompatActivity {
         errorMessageView = findViewById(R.id.text_detail_error_message);
         titleView = findViewById(R.id.text_detail_title);
         taglineView = findViewById(R.id.text_detail_tagline);
-        metaView = findViewById(R.id.text_detail_meta);
-        genresView = findViewById(R.id.text_detail_genres);
+        scoreView = findViewById(R.id.text_detail_score);
+        scoreVotesView = findViewById(R.id.text_detail_score_votes);
+        statusView = findViewById(R.id.text_detail_status);
+        chipGroup = findViewById(R.id.chipgroup_genres);
+        infoDateView = findViewById(R.id.text_info_date);
+        infoRuntimeView = findViewById(R.id.text_info_runtime);
+        infoOriginalView = findViewById(R.id.text_info_original);
+        infoLanguageView = findViewById(R.id.text_info_language);
         overviewView = findViewById(R.id.text_detail_overview);
         backdropView = findViewById(R.id.image_detail_backdrop);
         placeholderView = findViewById(R.id.image_detail_placeholder);
@@ -174,6 +190,20 @@ public class MovieDetailActivity extends AppCompatActivity {
             }
             viewModel.clearRating(currentDetail);
             Toast.makeText(this, R.string.toast_rating_cleared, Toast.LENGTH_SHORT).show();
+        });
+
+        findViewById(R.id.button_share).setOnClickListener(v -> {
+            if (currentDetail == null) {
+                return;
+            }
+            String score = currentDetail.getVoteAverage() > 0
+                    ? String.format(Locale.CHINA, "%.1f", currentDetail.getVoteAverage())
+                    : "--";
+            Intent share = new Intent(Intent.ACTION_SEND);
+            share.setType("text/plain");
+            share.putExtra(Intent.EXTRA_TEXT,
+                    getString(R.string.share_text, currentDetail.getTitle(), score));
+            startActivity(Intent.createChooser(share, getString(R.string.detail_share)));
         });
 
         findViewById(R.id.button_detail_retry).setOnClickListener(v -> {
@@ -362,7 +392,6 @@ public class MovieDetailActivity extends AppCompatActivity {
 
     private void bind(MovieDetail detail) {
         currentDetail = detail;
-        setTitle(detail.getTitle());
         titleView.setText(detail.getTitle());
 
         if (TextUtils.isEmpty(detail.getTagline())) {
@@ -372,11 +401,32 @@ public class MovieDetailActivity extends AppCompatActivity {
             taglineView.setText(detail.getTagline());
         }
 
-        metaView.setText(buildMeta(detail));
+        // 头图上的大评分圆环
+        if (detail.getVoteAverage() > 0) {
+            scoreView.setVisibility(View.VISIBLE);
+            scoreView.setText(String.format(Locale.CHINA, "%.1f", detail.getVoteAverage()));
+            if (detail.getVoteCount() > 0) {
+                scoreVotesView.setVisibility(View.VISIBLE);
+                scoreVotesView.setText(getString(R.string.detail_score_votes, detail.getVoteCount()));
+            } else {
+                scoreVotesView.setVisibility(View.GONE);
+            }
+        } else {
+            scoreView.setVisibility(View.GONE);
+            scoreVotesView.setVisibility(View.GONE);
+        }
 
-        String genres = joinGenres(detail.getGenres());
-        genresView.setVisibility(TextUtils.isEmpty(genres) ? View.GONE : View.VISIBLE);
-        genresView.setText(genres);
+        // 制作状态胶囊
+        String status = com.chenzhe.movietracker.util.DetailLabels.status(detail.getStatus());
+        if (status == null) {
+            statusView.setVisibility(View.GONE);
+        } else {
+            statusView.setVisibility(View.VISIBLE);
+            statusView.setText(status);
+        }
+
+        bindGenreChips(detail.getGenres());
+        bindInfoCard(detail);
 
         overviewView.setText(TextUtils.isEmpty(detail.getOverview())
                 ? getString(R.string.detail_no_overview)
@@ -389,41 +439,43 @@ public class MovieDetailActivity extends AppCompatActivity {
         ImageLoader.load(backdropView, imageUrl);
     }
 
-    /** 拼装「年份 · 时长 · 评分」这类元信息。 */
-    private String buildMeta(MovieDetail detail) {
-        StringBuilder builder = new StringBuilder();
-        if (!TextUtils.isEmpty(detail.getReleaseYear())) {
-            builder.append(detail.getReleaseYear());
+    /** 类型从「科幻 / 冒险」纯文本升级为可扫读的胶囊。 */
+    private void bindGenreChips(List<Genre> genres) {
+        chipGroup.removeAllViews();
+        if (genres == null || genres.isEmpty()) {
+            chipGroup.setVisibility(View.GONE);
+            return;
         }
-        if (detail.getRuntime() > 0) {
-            if (builder.length() > 0) {
-                builder.append(" · ");
+        chipGroup.setVisibility(View.VISIBLE);
+        for (Genre genre : genres) {
+            if (genre == null || TextUtils.isEmpty(genre.getName())) {
+                continue;
             }
-            builder.append(getString(R.string.detail_runtime, detail.getRuntime()));
+            com.google.android.material.chip.Chip chip =
+                    new com.google.android.material.chip.Chip(this);
+            chip.setText(genre.getName());
+            chip.setCheckable(false);
+            chip.setClickable(false);
+            chip.setCloseIconVisible(false);
+            chip.setChipBackgroundColorResource(R.color.chip_genre_bg);
+            chip.setTextColor(ContextCompat.getColor(this, R.color.brand_primary));
+            chip.setChipStrokeWidth(0f);
+            chip.setTextSize(12f);
+            chipGroup.addView(chip);
         }
-        if (detail.getVoteAverage() > 0) {
-            if (builder.length() > 0) {
-                builder.append(" · ");
-            }
-            builder.append(String.format(Locale.CHINA, "★ %.1f", detail.getVoteAverage()));
-            if (detail.getVoteCount() > 0) {
-                builder.append(getString(R.string.detail_vote_count, detail.getVoteCount()));
-            }
-        }
-        return builder.toString();
     }
 
-    private String joinGenres(List<Genre> genres) {
-        if (genres == null || genres.isEmpty()) {
-            return "";
-        }
-        StringBuilder builder = new StringBuilder();
-        for (Genre genre : genres) {
-            if (builder.length() > 0) {
-                builder.append(" / ");
-            }
-            builder.append(genre.getName());
-        }
-        return builder.toString();
+    /** 基本信息 2×2：上映日期 / 片长 / 原名 / 原语言，缺值统一显示「未知」。 */
+    private void bindInfoCard(MovieDetail detail) {
+        String unknown = getString(R.string.detail_value_unknown);
+        infoDateView.setText(TextUtils.isEmpty(detail.getReleaseDate())
+                ? unknown : detail.getReleaseDate());
+        infoRuntimeView.setText(detail.getRuntime() > 0
+                ? getString(R.string.detail_runtime, detail.getRuntime()) : unknown);
+        String original = detail.getOriginalTitle();
+        infoOriginalView.setText(TextUtils.isEmpty(original) || original.equals(detail.getTitle())
+                ? unknown : original);
+        String language = com.chenzhe.movietracker.util.DetailLabels.language(detail.getOriginalLanguage());
+        infoLanguageView.setText(language == null ? unknown : language);
     }
 }

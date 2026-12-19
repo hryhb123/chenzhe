@@ -44,6 +44,14 @@ public class MovieDetail {
     @SerializedName("genres")
     private java.util.List<Genre> genres;
 
+    /** 制作状态：Released / PostProduction / InProduction / Planned… */
+    @SerializedName("status")
+    private String status;
+
+    /** 原语言代码：en / ja / tr / zh… */
+    @SerializedName("original_language")
+    private String originalLanguage;
+
     /** 供本地示例数据（mock）构造用。 */
     public MovieDetail(int id, String title, String posterPath, String backdropPath,
                        String releaseDate, int runtime, double voteAverage, int voteCount,
@@ -115,5 +123,13 @@ public class MovieDetail {
 
     public java.util.List<Genre> getGenres() {
         return genres;
+    }
+
+    public String getStatus() {
+        return status;
+    }
+
+    public String getOriginalLanguage() {
+        return originalLanguage;
     }
 }

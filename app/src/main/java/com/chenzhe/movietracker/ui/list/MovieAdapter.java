@@ -91,6 +91,7 @@ public class MovieAdapter extends ListAdapter<Movie, MovieAdapter.MovieViewHolde
 
         private final ImageView posterView;
         private final ImageView posterPlaceholderView;
+        private final TextView ratingBadgeView;
         private final TextView titleView;
         private final TextView metaView;
 
@@ -98,6 +99,7 @@ public class MovieAdapter extends ListAdapter<Movie, MovieAdapter.MovieViewHolde
             super(itemView);
             posterView = itemView.findViewById(R.id.image_poster);
             posterPlaceholderView = itemView.findViewById(R.id.image_poster_placeholder);
+            ratingBadgeView = itemView.findViewById(R.id.text_rating_badge);
             titleView = itemView.findViewById(R.id.text_title);
             metaView = itemView.findViewById(R.id.text_meta);
         }
@@ -105,18 +107,59 @@ public class MovieAdapter extends ListAdapter<Movie, MovieAdapter.MovieViewHolde
         void bind(Movie movie) {
             titleView.setText(movie.getTitle());
 
-            String year = movie.getReleaseYear().isEmpty()
-                    ? itemView.getContext().getString(R.string.movie_year_unknown)
-                    : movie.getReleaseYear();
-            String rating = movie.getVoteAverage() > 0
-                    ? String.format(Locale.CHINA, "★ %.1f", movie.getVoteAverage())
-                    : "★ --";
-            metaView.setText(String.format(Locale.CHINA, "%s · %s", year, rating));
+            double vote = movie.getVoteAverage();
+            if (vote > 0) {
+                ratingBadgeView.setVisibility(View.VISIBLE);
+                ratingBadgeView.setText(String.format(Locale.CHINA, "★ %.1f", vote));
+            } else {
+                ratingBadgeView.setVisibility(View.GONE);
+            }
+
+            metaView.setText(buildMeta(movie));
 
             String posterUrl = PosterUrls.poster(movie.getPosterPath());
             // 示例数据没有海报路径：直接显示居中的电影图标覆盖层
             posterPlaceholderView.setVisibility(posterUrl == null ? View.VISIBLE : View.GONE);
             ImageLoader.load(posterView, posterUrl);
+        }
+
+        /** 「2026 · 科幻/冒险」：年份在前，类型最多取两个，都没有时退化为「未知」。 */
+        private String buildMeta(Movie movie) {
+            String year = movie.getReleaseYear();
+            String genres = joinGenres(movie.getGenreIds());
+            if (year.isEmpty() && genres.isEmpty()) {
+                return itemView.getContext().getString(R.string.movie_year_unknown);
+            }
+            if (genres.isEmpty()) {
+                return year;
+            }
+            if (year.isEmpty()) {
+                return genres;
+            }
+            return year + " · " + genres;
+        }
+
+        private String joinGenres(java.util.List<Integer> genreIds) {
+            if (genreIds == null || genreIds.isEmpty()) {
+                return "";
+            }
+            StringBuilder builder = new StringBuilder();
+            int added = 0;
+            for (Integer id : genreIds) {
+                if (id == null || added >= 2) {
+                    continue;
+                }
+                String name = com.chenzhe.movietracker.domain.stats.GenreNames.nameOf(id);
+                if (name == null) {
+                    continue;   // 未识别 id 跳过
+                }
+                if (builder.length() > 0) {
+                    builder.append('/');
+                }
+                builder.append(name);
+                added++;
+            }
+            return builder.toString();
         }
 
         /** 回收时释放强制转换的图片引用，减少内存占用。 */

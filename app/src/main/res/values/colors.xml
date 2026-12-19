@@ -39,4 +39,12 @@
     <color name="splash_credit">#66FFFFFF</color>
     <color name="clapper_stripe">#FFF2F2F5</color>
     <color name="clapper_board">#FFEAE4D6</color>
+
+    <!-- 界面扩充（头图 / 徽章 / 信息卡） -->
+    <color name="hero_title">#FFFFFFFF</color>
+    <color name="hero_subtitle">#D9FFFFFF</color>
+    <color name="hero_muted">#A6FFFFFF</color>
+    <color name="badge_text">#FFFFFFFF</color>
+    <color name="chip_genre_bg">#143F51B5</color>
+    <color name="info_label">#FF8A8A94</color>
 </resources>

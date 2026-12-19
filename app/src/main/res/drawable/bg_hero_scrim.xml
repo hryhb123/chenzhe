@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 详情页头图底部压暗：白色大标题压在图片上 -->
+<shape xmlns:android="http://schemas.android.com/apk/res/android"
+    android:shape="rectangle">
+    <gradient
+        android:angle="270"
+        android:endColor="#CC0D0F14"
+        android:startColor="#00000000"
+        android:type="linear" />
+</shape>

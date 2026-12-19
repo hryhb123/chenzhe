@@ -118,4 +118,24 @@
     <!-- 开场动画 -->
     <string name="splash_slogan">记录每一部想看的电影</string>
     <string name="splash_credit">数据来源 · TMDb</string>
+
+    <!-- 首页分类页签（对同一份热门数据做本地排序/筛选，不额外请求网络） -->
+    <string name="tab_popular">正在热门</string>
+    <string name="tab_top">高分榜</string>
+    <string name="tab_upcoming">即将上映</string>
+    <string name="tab_empty_upcoming_title">暂无待映新片</string>
+    <string name="tab_empty_upcoming_desc">切到「正在热门」或「高分榜」先看看</string>
+
+    <!-- 详情页扩充 -->
+    <string name="detail_section_overview">剧情简介</string>
+    <string name="detail_section_info">基本信息</string>
+    <string name="detail_label_release_date">上映日期</string>
+    <string name="detail_label_runtime">片长</string>
+    <string name="detail_label_original_title">原名</string>
+    <string name="detail_label_language">原语言</string>
+    <string name="detail_value_unknown">未知</string>
+    <string name="detail_score_caption">TMDB 评分</string>
+    <string name="detail_score_votes">%1$d 人评</string>
+    <string name="detail_share">分享给朋友</string>
+    <string name="share_text">《%1$s》★ %2$s — 影视追踪</string>
 </resources>

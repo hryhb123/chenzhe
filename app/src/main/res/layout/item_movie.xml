@@ -1,6 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <com.google.android.material.card.MaterialCardView xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto"
+    xmlns:tools="http://schemas.android.com/tools"
     android:layout_width="match_parent"
     android:layout_height="wrap_content"
     android:layout_margin="6dp"
@@ -35,6 +36,30 @@
                 android:alpha="0.45"
                 android:contentDescription="@null"
                 android:src="@drawable/ic_movie" />
+
+            <!-- 海报底部渐暗，衬托评分胶囊 -->
+            <View
+                android:layout_width="match_parent"
+                android:layout_height="48dp"
+                android:layout_gravity="bottom"
+                android:background="@drawable/bg_poster_scrim" />
+
+            <!-- 评分胶囊压在海报左上角 -->
+            <TextView
+                android:id="@+id/text_rating_badge"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_gravity="top|start"
+                android:layout_margin="8dp"
+                android:background="@drawable/bg_rating_badge"
+                android:paddingStart="7dp"
+                android:paddingTop="2dp"
+                android:paddingEnd="7dp"
+                android:paddingBottom="2dp"
+                android:textColor="@color/badge_text"
+                android:textSize="11sp"
+                android:textStyle="bold"
+                tools:text="★ 8.4" />
         </FrameLayout>
 
         <TextView

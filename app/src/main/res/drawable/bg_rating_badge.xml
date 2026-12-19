@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 列表卡片海报左上角的评分胶囊：半透明黑底，压在图片上 -->
+<shape xmlns:android="http://schemas.android.com/apk/res/android"
+    android:shape="rectangle">
+    <solid android:color="#99101116" />
+    <corners android:radius="10dp" />
+</shape>
