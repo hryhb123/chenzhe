@@ -54,8 +54,8 @@ public final class MovieRepository {
 
     private static final MovieRepository INSTANCE = new MovieRepository();
 
-    /** 热门列表一次连取的页数（合并去重后约 40 部，够首页网格刷两屏）。 */
-    private static final int POPULAR_PAGES = 2;
+    /** 热门列表一次连取的页数（合并去重后约 60 部，够首页网格刷三屏）。 */
+    private static final int POPULAR_PAGES = 3;
 
     /** 本地示例数据的执行线程，避免在主线程 sleep 或读取数据。 */
     private final ExecutorService mockExecutor = Executors.newCachedThreadPool();
@@ -92,9 +92,10 @@ public final class MovieRepository {
         if (!ApiConfig.hasApiKey()) {
             return loadMockPopular(callback);
         }
-        return enqueuePaged(callback,
+        return enqueuePaged(withMockFallback(callback, MockMovies::popular),
                 page -> TMDbClient.api().getPopularMovies(ApiConfig.API_KEY, ApiConfig.LANGUAGE, page),
                 POPULAR_PAGES);
+        // 说明:错误兜底在 enqueuePaged 内部通过 withMockFallback 包装完成
     }
 
     /**
@@ -111,14 +112,14 @@ public final class MovieRepository {
                 if (MockScenario.current() == MockScenario.Mode.ERROR) {
                     callback.onError("模拟网络异常：无法连接 TMDb（当前为示例数据模式）");
                 } else {
-                    List<Movie> all = MockMovies.popular();
-                    callback.onSuccess(new ArrayList<>(all.subList(0, Math.min(6, all.size()))));
+                    callback.onSuccess(new ArrayList<>(MockMovies.nowPlaying()));
                 }
             });
             return () -> future.cancel(true);
         }
         return enqueueListCall(TMDbClient.api()
-                .getNowPlaying(ApiConfig.API_KEY, ApiConfig.LANGUAGE, 1), callback);
+                .getNowPlaying(ApiConfig.API_KEY, ApiConfig.LANGUAGE, 1),
+                withMockFallback(callback, MockMovies::nowPlaying));
     }
 
     /** 相似电影（详情页推荐区）。mock 模式返回片单里除自己之外的前 6 部。 */
@@ -133,18 +134,13 @@ public final class MovieRepository {
                     callback.onError("模拟网络异常：无法连接 TMDb（当前为示例数据模式）");
                     return;
                 }
-                List<Movie> similar = new ArrayList<>();
-                for (Movie movie : MockMovies.popular()) {
-                    if (movie.getId() != movieId) {
-                        similar.add(movie);
-                    }
-                }
-                callback.onSuccess(similar.subList(0, Math.min(6, similar.size())));
+                callback.onSuccess(new ArrayList<>(MockMovies.similar(movieId)));
             });
             return () -> future.cancel(true);
         }
         return enqueueListCall(TMDbClient.api()
-                .getSimilarMovies(movieId, ApiConfig.API_KEY, ApiConfig.LANGUAGE, 1), callback);
+                .getSimilarMovies(movieId, ApiConfig.API_KEY, ApiConfig.LANGUAGE, 1),
+                withMockFallback(callback, () -> MockMovies.similar(movieId)));
     }
 
     /**
@@ -246,7 +242,52 @@ public final class MovieRepository {
             return loadMockSearch(keyword.trim(), callback);
         }
         return enqueueListCall(TMDbClient.api()
-                .searchMovies(ApiConfig.API_KEY, ApiConfig.LANGUAGE, keyword.trim(), 1), callback);
+                .searchMovies(ApiConfig.API_KEY, ApiConfig.LANGUAGE, keyword.trim(), 1),
+                withMockFallback(callback, () -> mockSearchList(keyword.trim())));
+    }
+
+    /**
+     * 真实接口失败时的虚拟片单兜底：错误不再直接甩给 UI，
+     * 而是把内置片单按「离线数据」通道回给调用方（列表区永远有东西可看）。
+     * 虚拟片单为空时才如实报错。
+     */
+    private ResultCallback<List<Movie>> withMockFallback(
+            ResultCallback<List<Movie>> target,
+            java.util.function.Supplier<List<Movie>> fallback) {
+        return new ResultCallback<List<Movie>>() {
+            @Override
+            public void onSuccess(List<Movie> data) {
+                target.onSuccess(data);
+            }
+
+            @Override
+            public void onOfflineSuccess(List<Movie> data) {
+                target.onOfflineSuccess(data);
+            }
+
+            @Override
+            public void onError(String message) {
+                List<Movie> mock = fallback.get();
+                if (mock == null || mock.isEmpty()) {
+                    target.onError(message);
+                } else {
+                    target.onOfflineSuccess(mock);
+                }
+            }
+        };
+    }
+
+    /** 关键词在内置片单里做不区分大小写的标题匹配（在线搜索失败时也复用）。 */
+    private static List<Movie> mockSearchList(String keyword) {
+        String lower = keyword.toLowerCase(Locale.ROOT);
+        List<Movie> hits = new ArrayList<>();
+        for (Movie movie : MockMovies.popular()) {
+            String title = movie.getTitle();
+            if (title != null && title.toLowerCase(Locale.ROOT).contains(lower)) {
+                hits.add(movie);
+            }
+        }
+        return hits;
     }
 
     /** 列表类接口（热门 / 搜索）共用的入队与错误翻译，两者响应结构完全一致。 */
@@ -350,15 +391,7 @@ public final class MovieRepository {
                     break;
                 case SUCCESS:
                 default:
-                    String lower = keyword.toLowerCase(Locale.ROOT);
-                    List<Movie> hits = new ArrayList<>();
-                    for (Movie movie : MockMovies.popular()) {
-                        String title = movie.getTitle();
-                        if (title != null && title.toLowerCase(Locale.ROOT).contains(lower)) {
-                            hits.add(movie);
-                        }
-                    }
-                    callback.onSuccess(hits);
+                    callback.onSuccess(mockSearchList(keyword));
                     break;
             }
         });

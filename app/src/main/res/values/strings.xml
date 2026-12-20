@@ -25,6 +25,11 @@
     <!-- 菜单（仅调试包） -->
     <string name="menu_refresh">刷新</string>
     <string name="menu_watchlist">我的看单</string>
+    <string name="nav_home">首页</string>
+    <string name="nav_search">搜索</string>
+    <string name="nav_watchlist">看单</string>
+    <string name="search_page_hint">输入片名，同时搜内置片单与在线库</string>
+    <string name="search_page_loading">搜索中…</string>
     <string name="menu_mock_success">示例数据：正常</string>
     <string name="menu_mock_empty">示例数据：空列表</string>
     <string name="menu_mock_error">示例数据：网络错误</string>

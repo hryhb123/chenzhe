@@ -61,6 +61,16 @@ public class MainActivity extends AppCompatActivity implements MovieAdapter.OnMo
     /** 当前搜索词（与 ViewModel 同步），只用于渲染空结果文案。 */
     private String activeQuery = "";
 
+    /** 底部模块导航：0=首页 1=搜索。看单是独立页面，不占本页视图。 */
+    private com.google.android.material.bottomnavigation.BottomNavigationView bottomNav;
+    private View viewHome;
+    private View viewSearch;
+    private androidx.appcompat.widget.SearchView searchView;
+    private RecyclerView searchRecyclerView;
+    private MovieAdapter searchAdapter;
+    private TextView searchHintView;
+    private int mode = 0;
+
     /** 接口回传的完整列表；页签只做本地排序/筛选，不重新请求。 */
     private List<Movie> rawList = java.util.Collections.emptyList();
     private int currentTab = 0;
@@ -112,6 +122,45 @@ public class MainActivity extends AppCompatActivity implements MovieAdapter.OnMo
                 this, androidx.recyclerview.widget.LinearLayoutManager.HORIZONTAL, false));
         hotRecycler.setAdapter(hotAdapter);
 
+        // ===== 搜索模块 + 底部导航 =====
+        viewHome = findViewById(R.id.view_home);
+        viewSearch = findViewById(R.id.view_search);
+        searchRecyclerView = findViewById(R.id.recycler_search);
+        searchHintView = findViewById(R.id.text_search_hint);
+        searchView = findViewById(R.id.search_view);
+        searchAdapter = new MovieAdapter(this);
+        searchRecyclerView.setLayoutManager(new GridLayoutManager(this, 2));
+        searchRecyclerView.setAdapter(searchAdapter);
+        searchView.setOnQueryTextListener(new androidx.appcompat.widget.SearchView.OnQueryTextListener() {
+            @Override
+            public boolean onQueryTextChange(String newText) {
+                viewModel.onQueryChanged(newText);
+                return true;
+            }
+
+            @Override
+            public boolean onQueryTextSubmit(String query) {
+                viewModel.searchNow(query);
+                searchView.clearFocus();
+                return true;
+            }
+        });
+        bottomNav = findViewById(R.id.bottom_nav);
+        bottomNav.setOnItemSelectedListener(item -> {
+            int id = item.getItemId();
+            if (id == R.id.nav_search) {
+                showSearch();
+                return true;
+            }
+            if (id == R.id.nav_watchlist) {
+                // 返回 false：看单跳独立页面，底部选中态不动
+                startActivity(WatchlistActivity.createIntent(this));
+                return false;
+            }
+            showHome();
+            return true;
+        });
+
         // 下拉刷新：只在列表已有内容时可拉，避免空态误触
         swipeRefresh = findViewById(R.id.swipe_refresh);
         swipeRefresh.setColorSchemeColors(
@@ -150,7 +199,10 @@ public class MainActivity extends AppCompatActivity implements MovieAdapter.OnMo
 
         // 看单变化实时反映到卡片角标(Room LiveData 自动推)
         com.chenzhe.movietracker.data.repository.WatchlistRepository.get(this)
-                .observeWatchedIds().observe(this, adapter::setWatchedIds);
+                .observeWatchedIds().observe(this, ids -> {
+            adapter.setWatchedIds(ids);
+            searchAdapter.setWatchedIds(ids);
+        });
 
         findViewById(R.id.button_retry).setOnClickListener(v -> {
             // 错误重试保持当前语境：搜索态重搜，热门态重载
@@ -199,6 +251,58 @@ public class MainActivity extends AppCompatActivity implements MovieAdapter.OnMo
         viewModel.loadNowPlaying();
     }
 
+    /** 切到搜索模块：独立结果网格，不碰首页的页签/筛选状态。 */
+    private void showSearch() {
+        mode = 1;
+        viewHome.setVisibility(View.GONE);
+        viewSearch.setVisibility(View.VISIBLE);
+        render(viewModel.getState().getValue());
+    }
+
+    /** 回到首页：若离开时还挂着搜索词，恢复热门列表。 */
+    private void showHome() {
+        mode = 0;
+        viewSearch.setVisibility(View.GONE);
+        viewHome.setVisibility(View.VISIBLE);
+        if (!activeQuery.isEmpty()) {
+            searchView.setQuery("", false);
+            loadBrowse();
+        }
+        render(viewModel.getState().getValue());
+    }
+
+    /** 搜索页渲染：结果进独立网格；加载/空/错误都用提示文字承载。 */
+    private void renderSearch(UiState<List<Movie>> state) {
+        if (state == null) {
+            return;
+        }
+        if (activeQuery.isEmpty() && state.status != UiState.Status.ERROR) {
+            // 还没输入（或刚清空）：只展示引导语
+            searchRecyclerView.setVisibility(View.GONE);
+            searchHintView.setText(R.string.search_page_hint);
+            searchHintView.setVisibility(View.VISIBLE);
+            return;
+        }
+        if (state.status == UiState.Status.LOADING) {
+            searchRecyclerView.setVisibility(View.GONE);
+            searchHintView.setText(R.string.search_page_loading);
+            searchHintView.setVisibility(View.VISIBLE);
+        } else if (state.status == UiState.Status.SUCCESS
+                && state.data != null && !state.data.isEmpty()) {
+            searchHintView.setVisibility(View.GONE);
+            searchRecyclerView.setVisibility(View.VISIBLE);
+            searchAdapter.submitList(state.data);
+        } else if (state.status == UiState.Status.EMPTY) {
+            searchRecyclerView.setVisibility(View.GONE);
+            searchHintView.setText(getString(R.string.search_empty_title, activeQuery));
+            searchHintView.setVisibility(View.VISIBLE);
+        } else if (state.status == UiState.Status.ERROR) {
+            searchRecyclerView.setVisibility(View.GONE);
+            searchHintView.setText(state.message);
+            searchHintView.setVisibility(View.VISIBLE);
+        }
+    }
+
     /** 类型筛选 chip：「全部」+ 常见 TMDb 类型，单选。 */
     private void buildGenreChips() {
         int[] genreIds = {0, 28, 12, 16, 35, 80, 18, 27, 9648, 10749, 878, 53};
@@ -229,6 +333,10 @@ public class MainActivity extends AppCompatActivity implements MovieAdapter.OnMo
     /** 把状态渲染成界面：同一时刻只显示一种状态视图。 */
     private void render(UiState<List<Movie>> state) {
         if (state == null) {
+            return;
+        }
+        if (mode == 1) {
+            renderSearch(state);
             return;
         }
         boolean hadList = listReady;
@@ -368,57 +476,12 @@ public class MainActivity extends AppCompatActivity implements MovieAdapter.OnMo
             menu.findItem(R.id.action_mock_empty).setVisible(false);
             menu.findItem(R.id.action_mock_error).setVisible(false);
         }
-        setupSearch(menu.findItem(R.id.action_search));
         return true;
-    }
-
-    /** 搜索框接线：输入防抖交给 ViewModel，提交立即搜，收起恢复热门列表。 */
-    private void setupSearch(MenuItem searchItem) {
-        androidx.appcompat.widget.SearchView searchView =
-                (androidx.appcompat.widget.SearchView) searchItem.getActionView();
-        if (searchView == null) {
-            return;
-        }
-        searchView.setQueryHint(getString(R.string.search_hint));
-        searchView.setOnQueryTextListener(new androidx.appcompat.widget.SearchView.OnQueryTextListener() {
-            @Override
-            public boolean onQueryTextChange(String newText) {
-                viewModel.onQueryChanged(newText);
-                return true;
-            }
-
-            @Override
-            public boolean onQueryTextSubmit(String query) {
-                viewModel.searchNow(query);
-                // 收起键盘，让结果立即可见
-                searchView.clearFocus();
-                return true;
-            }
-        });
-        searchItem.setOnActionExpandListener(new MenuItem.OnActionExpandListener() {
-            @Override
-            public boolean onMenuItemActionExpand(@NonNull MenuItem item) {
-                return true;
-            }
-
-            @Override
-            public boolean onMenuItemActionCollapse(@NonNull MenuItem item) {
-                // 退出搜索恢复热门列表（若之前搜过）
-                if (!activeQuery.isEmpty()) {
-                    loadBrowse();
-                }
-                return true;
-            }
-        });
     }
 
     @Override
     public boolean onOptionsItemSelected(@NonNull MenuItem item) {
         int itemId = item.getItemId();
-        if (itemId == R.id.action_watchlist) {
-            startActivity(WatchlistActivity.createIntent(this));
-            return true;
-        }
         if (itemId == R.id.action_mock_success) {
             switchMockScenario(MockScenario.Mode.SUCCESS, R.string.toast_mock_success);
             return true;
