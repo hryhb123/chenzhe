@@ -92,6 +92,11 @@ public class MovieDetailActivity extends AppCompatActivity {
     /** 当前影视的提醒行；null = 从未设置过。 */
     private ReminderEntity currentReminder;
 
+    /** 「相似电影」横滑区：直接走仓库（区块级降级：失败只隐藏自己，不进状态机）。 */
+    private View similarSection;
+    private com.chenzhe.movietracker.ui.list.PosterRowAdapter similarAdapter;
+    private com.chenzhe.movietracker.data.repository.MovieRepository.Handle similarHandle;
+
     /** POST_NOTIFICATIONS 授权结果回调。 */
     private ActivityResultLauncher<String> permissionLauncher;
 
@@ -139,6 +144,15 @@ public class MovieDetailActivity extends AppCompatActivity {
         clearRatingButton = findViewById(R.id.button_clear_rating);
         reminderButton = findViewById(R.id.button_reminder);
         reminderHint = findViewById(R.id.text_reminder_hint);
+
+        similarSection = findViewById(R.id.section_similar);
+        similarAdapter = new com.chenzhe.movietracker.ui.list.PosterRowAdapter(
+                movie -> startActivity(createIntent(this, movie.getId(), movie.getTitle())));
+        androidx.recyclerview.widget.RecyclerView similarRecycler =
+                findViewById(R.id.recycler_similar);
+        similarRecycler.setLayoutManager(new androidx.recyclerview.widget.LinearLayoutManager(
+                this, androidx.recyclerview.widget.LinearLayoutManager.HORIZONTAL, false));
+        similarRecycler.setAdapter(similarAdapter);
 
         permissionLauncher = registerForActivityResult(
                 new ActivityResultContracts.RequestPermission(), granted -> {
@@ -265,6 +279,7 @@ public class MovieDetailActivity extends AppCompatActivity {
         }
         movieId = newId;
         currentDetail = null;
+        similarSection.setVisibility(View.GONE);
         String title = intent.getStringExtra(EXTRA_MOVIE_TITLE);
         setTitle(title == null ? getString(R.string.detail_title) : title);
         viewModel.bindLocalState(newId);
@@ -278,6 +293,53 @@ public class MovieDetailActivity extends AppCompatActivity {
         updateWatchlistButton();
         // 从系统设置页返回时通知权限可能已变化，重算提示
         updateReminderUi();
+    }
+
+    @Override
+    protected void onDestroy() {
+        super.onDestroy();
+        if (similarHandle != null) {
+            similarHandle.cancel();
+            similarHandle = null;
+        }
+    }
+
+    /** 相似推荐：详情渲染成功后顺带拉取；失败/为空都只收起本区，不打扰主内容。 */
+    private void loadSimilar(int id) {
+        if (similarHandle != null) {
+            similarHandle.cancel();
+        }
+        similarHandle = com.chenzhe.movietracker.data.repository.MovieRepository.get()
+                .loadSimilarMovies(id, new com.chenzhe.movietracker.data.repository.MovieRepository
+                        .ResultCallback<java.util.List<com.chenzhe.movietracker.data.model.Movie>>() {
+                    @Override
+                    public void onSuccess(java.util.List<com.chenzhe.movietracker.data.model.Movie> data) {
+                        renderSimilar(data);
+                    }
+
+                    @Override
+                    public void onOfflineSuccess(java.util.List<com.chenzhe.movietracker.data.model.Movie> data) {
+                        // 离线的相似区照常展示（顶部/Toast 已有离线提示，不重复打扰）
+                        renderSimilar(data);
+                    }
+
+                    @Override
+                    public void onError(String message) {
+                        renderSimilar(null);
+                    }
+                });
+    }
+
+    /** mock 通路的回调在后台线程，统一贴回主线程再动视图。 */
+    private void renderSimilar(java.util.List<com.chenzhe.movietracker.data.model.Movie> data) {
+        runOnUiThread(() -> {
+            if (data == null || data.isEmpty()) {
+                similarSection.setVisibility(View.GONE);
+            } else {
+                similarAdapter.submitList(data);
+                similarSection.setVisibility(View.VISIBLE);
+            }
+        });
     }
 
     // ------------------------------------------------------------ 上映提醒
@@ -427,6 +489,7 @@ public class MovieDetailActivity extends AppCompatActivity {
 
         bindGenreChips(detail.getGenres());
         bindInfoCard(detail);
+        loadSimilar(detail.getId());
 
         overviewView.setText(TextUtils.isEmpty(detail.getOverview())
                 ? getString(R.string.detail_no_overview)

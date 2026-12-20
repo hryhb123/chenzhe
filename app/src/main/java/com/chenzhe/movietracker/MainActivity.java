@@ -48,6 +48,16 @@ public class MainActivity extends AppCompatActivity implements MovieAdapter.OnMo
     private com.google.android.material.tabs.TabLayout tabs;
     private androidx.swiperefreshlayout.widget.SwipeRefreshLayout swipeRefresh;
 
+    /** 类型筛选：chip 组 + 当前选中 id（0=全部），纯内存过滤不重新请求。 */
+    private com.google.android.material.chip.ChipGroup genreChips;
+    private android.view.View genreChipScroll;
+    private int genreFilter = 0;
+
+    /** 首页「最近热映」横滑区。 */
+    private View hotSection;
+    private com.chenzhe.movietracker.ui.list.PosterRowAdapter hotAdapter;
+    private List<Movie> hotData = java.util.Collections.emptyList();
+
     /** 当前搜索词（与 ViewModel 同步），只用于渲染空结果文案。 */
     private String activeQuery = "";
 
@@ -90,6 +100,17 @@ public class MainActivity extends AppCompatActivity implements MovieAdapter.OnMo
         emptyDescView = findViewById(R.id.text_empty_desc);
         mockNoticeView = findViewById(R.id.text_mock_notice);
         tabs = findViewById(R.id.tabs_category);
+        genreChips = findViewById(R.id.chipgroup_genre);
+        genreChipScroll = findViewById(R.id.scroll_genre_chips);
+        hotSection = findViewById(R.id.section_hot);
+
+        buildGenreChips();
+
+        hotAdapter = new com.chenzhe.movietracker.ui.list.PosterRowAdapter(this::onMovieClick);
+        androidx.recyclerview.widget.RecyclerView hotRecycler = findViewById(R.id.recycler_hot);
+        hotRecycler.setLayoutManager(new androidx.recyclerview.widget.LinearLayoutManager(
+                this, androidx.recyclerview.widget.LinearLayoutManager.HORIZONTAL, false));
+        hotRecycler.setAdapter(hotAdapter);
 
         // 下拉刷新：只在列表已有内容时可拉，避免空态误触
         swipeRefresh = findViewById(R.id.swipe_refresh);
@@ -98,7 +119,7 @@ public class MainActivity extends AppCompatActivity implements MovieAdapter.OnMo
         swipeRefresh.setEnabled(false);
         swipeRefresh.setOnRefreshListener(() -> {
             if (activeQuery.isEmpty()) {
-                viewModel.loadPopularMovies();
+                loadBrowse();
             } else {
                 viewModel.searchNow(activeQuery);
             }
@@ -134,7 +155,7 @@ public class MainActivity extends AppCompatActivity implements MovieAdapter.OnMo
         findViewById(R.id.button_retry).setOnClickListener(v -> {
             // 错误重试保持当前语境：搜索态重搜，热门态重载
             if (activeQuery.isEmpty()) {
-                viewModel.loadPopularMovies();
+                loadBrowse();
             } else {
                 viewModel.searchNow(activeQuery);
             }
@@ -142,12 +163,22 @@ public class MainActivity extends AppCompatActivity implements MovieAdapter.OnMo
 
         // 提示条两种来源：未配置 Key（示例数据）/ 断网降级（离线缓存），复用同一条
         keylessMode = !ApiConfig.hasApiKey();
+        // mock 数据没有 genre_ids，示例模式下筛选条没有意义，直接收起
+        if (keylessMode) {
+            genreChipScroll.setVisibility(View.GONE);
+        }
 
         viewModel = new ViewModelProvider(this).get(MovieListViewModel.class);
         viewModel.getState().observe(this, this::render);
         viewModel.getOfflineHint().observe(this, offline -> {
             offlineData = offline != null && offline;
             renderNotice();
+        });
+        viewModel.getNowPlaying().observe(this, movies -> {
+            hotData = movies == null ? java.util.Collections.emptyList() : movies;
+            if (listReady) {
+                renderList();
+            }
         });
         renderNotice();
         viewModel.getActiveQuery().observe(this, query -> {
@@ -158,10 +189,43 @@ public class MainActivity extends AppCompatActivity implements MovieAdapter.OnMo
 
         // 首次进入才发起请求；旋转屏幕后 ViewModel 里已有状态，直接复用
         if (viewModel.getState().getValue() == null) {
-            viewModel.loadPopularMovies();
+            loadBrowse();
         }
     }
 
+    /** 浏览态的统一加载入口：主列表 + 热映区一起刷。 */
+    private void loadBrowse() {
+        viewModel.loadPopularMovies();
+        viewModel.loadNowPlaying();
+    }
+
+    /** 类型筛选 chip：「全部」+ 常见 TMDb 类型，单选。 */
+    private void buildGenreChips() {
+        int[] genreIds = {0, 28, 12, 16, 35, 80, 18, 27, 9648, 10749, 878, 53};
+        for (int genreId : genreIds) {
+            com.google.android.material.chip.Chip chip =
+                    new com.google.android.material.chip.Chip(this);
+            chip.setCheckable(true);
+            chip.setCloseIconVisible(false);
+            chip.setText(genreId == 0
+                    ? getString(R.string.genre_all)
+                    : com.chenzhe.movietracker.domain.stats.GenreNames.nameOf(genreId));
+            chip.setId(View.generateViewId());
+            chip.setTag(genreId);
+            genreChips.addView(chip);
+            if (genreId == 0) {
+                chip.setChecked(true);
+            }
+        }
+        genreChips.setOnCheckedStateChangeListener((group, checkedIds) -> {
+            if (checkedIds.isEmpty()) {
+                return;
+            }
+            com.google.android.material.chip.Chip checked = group.findViewById(checkedIds.get(0));
+            genreFilter = (Integer) checked.getTag();
+            renderList();
+        });
+    }
     /** 把状态渲染成界面：同一时刻只显示一种状态视图。 */
     private void render(UiState<List<Movie>> state) {
         if (state == null) {
@@ -195,6 +259,7 @@ public class MainActivity extends AppCompatActivity implements MovieAdapter.OnMo
             listReady = false;
             recyclerView.setVisibility(View.GONE);
             tabs.setVisibility(View.GONE);
+            hotSection.setVisibility(View.GONE);
             errorMessageView.setText(state.message);
         } else if (empty) {
             listReady = false;
@@ -212,25 +277,57 @@ public class MainActivity extends AppCompatActivity implements MovieAdapter.OnMo
     }
 
     /**
-     * 按当前页签渲染列表：热门=原序（TMDb popularity），高分=评分降序，
+     * 按「类型筛选 → 当前页签」渲染列表：热门=原序（TMDb popularity），高分=评分降序，
      * 待映=上映日期在今天之后、按日期升序。纯内存操作，不触发网络。
+     * 搜索态不受类型筛选影响（结果以关键词为准）；热映区只在热门页、非搜索态出现。
      */
     private void renderList() {
         boolean searching = !activeQuery.isEmpty();
         tabs.setVisibility(searching ? View.GONE : View.VISIBLE);
+        genreChipScroll.setVisibility(!searching && !keylessMode ? View.VISIBLE : View.GONE);
+        // 热映区与网格同样受类型筛选约束，避免「选了动作、热映区还出喜剧」的割裂感
+        List<Movie> hot = hotData;
+        if (!searching && genreFilter != 0) {
+            List<Movie> hotFiltered = new java.util.ArrayList<>();
+            for (Movie m : hotData) {
+                List<Integer> genres = m.getGenreIds();
+                if (genres != null && genres.contains(genreFilter)) {
+                    hotFiltered.add(m);
+                }
+            }
+            hot = hotFiltered;
+        }
+        boolean hotVisible = !searching && currentTab == 0 && !hot.isEmpty();
+        hotSection.setVisibility(hotVisible ? View.VISIBLE : View.GONE);
+        if (hotVisible) {
+            hotAdapter.submitList(hot);
+        }
+
+        // 类型筛选（chip 单选，0=全部）：先过滤，再走页签逻辑
+        List<Movie> base = rawList;
+        if (!searching && genreFilter != 0) {
+            List<Movie> filtered = new java.util.ArrayList<>();
+            for (Movie m : base) {
+                List<Integer> genres = m.getGenreIds();
+                if (genres != null && genres.contains(genreFilter)) {
+                    filtered.add(m);
+                }
+            }
+            base = filtered;
+        }
 
         List<Movie> shown;
         if (searching || currentTab == 0) {
-            shown = rawList;
+            shown = base;
         } else if (currentTab == 1) {
-            shown = new java.util.ArrayList<>(rawList);
+            shown = new java.util.ArrayList<>(base);
             java.util.Collections.sort(shown, (a, b) ->
                     Double.compare(b.getVoteAverage(), a.getVoteAverage()));
         } else {
             String today = new java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.US)
                     .format(new java.util.Date());
             shown = new java.util.ArrayList<>();
-            for (Movie m : rawList) {
+            for (Movie m : base) {
                 String date = m.getReleaseDate();
                 if (date != null && date.length() == 10 && date.compareTo(today) > 0) {
                     shown.add(m);
@@ -239,12 +336,17 @@ public class MainActivity extends AppCompatActivity implements MovieAdapter.OnMo
             java.util.Collections.sort(shown, (a, b) -> a.getReleaseDate().compareTo(b.getReleaseDate()));
         }
 
-        // 待映页签筛空：给一句人话，而不是空白网格
-        if (shown.isEmpty() && currentTab == 2) {
+        // 待映 / 类型筛选筛空：给一句人话，而不是空白网格
+        if (shown.isEmpty() && (currentTab == 2 || (!searching && genreFilter != 0))) {
             recyclerView.setVisibility(View.GONE);
             emptyView.setVisibility(View.VISIBLE);
-            emptyTitleView.setText(R.string.tab_empty_upcoming_title);
-            emptyDescView.setText(R.string.tab_empty_upcoming_desc);
+            if (currentTab == 2) {
+                emptyTitleView.setText(R.string.tab_empty_upcoming_title);
+                emptyDescView.setText(R.string.tab_empty_upcoming_desc);
+            } else {
+                emptyTitleView.setText(R.string.genre_empty_title);
+                emptyDescView.setText(R.string.genre_empty_desc);
+            }
             return;
         }
         emptyView.setVisibility(View.GONE);
@@ -303,7 +405,7 @@ public class MainActivity extends AppCompatActivity implements MovieAdapter.OnMo
             public boolean onMenuItemActionCollapse(@NonNull MenuItem item) {
                 // 退出搜索恢复热门列表（若之前搜过）
                 if (!activeQuery.isEmpty()) {
-                    viewModel.loadPopularMovies();
+                    loadBrowse();
                 }
                 return true;
             }
@@ -330,7 +432,7 @@ public class MainActivity extends AppCompatActivity implements MovieAdapter.OnMo
             return true;
         }
         if (itemId == R.id.action_refresh) {
-            viewModel.loadPopularMovies();
+            loadBrowse();
             return true;
         }
         return super.onOptionsItemSelected(item);
@@ -338,7 +440,7 @@ public class MainActivity extends AppCompatActivity implements MovieAdapter.OnMo
 
     private void switchMockScenario(MockScenario.Mode mode, int toastRes) {
         MockScenario.set(mode);
-        viewModel.loadPopularMovies();
+        loadBrowse();
         Toast.makeText(this, toastRes, Toast.LENGTH_SHORT).show();
     }
 }

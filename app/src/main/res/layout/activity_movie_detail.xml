@@ -335,6 +335,36 @@
                     android:textSize="15sp" />
             </LinearLayout>
 
+            <!-- ============ 相似电影横滑区：无数据/失败时整区隐藏 ============ -->
+            <LinearLayout
+                android:id="@+id/section_similar"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="vertical"
+                android:visibility="gone">
+
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:paddingStart="16dp"
+                    android:paddingEnd="16dp"
+                    android:text="@string/section_similar_title"
+                    android:textColor="@color/text_primary"
+                    android:textSize="15sp"
+                    android:textStyle="bold" />
+
+                <androidx.recyclerview.widget.RecyclerView
+                    android:id="@+id/recycler_similar"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="6dp"
+                    android:clipToPadding="false"
+                    android:orientation="horizontal"
+                    android:paddingStart="8dp"
+                    android:paddingEnd="8dp"
+                    android:scrollbars="none" />
+            </LinearLayout>
+
             <!-- 我的操作区：看单按钮 + 1~10 评分 -->
             <View
                 android:layout_width="match_parent"

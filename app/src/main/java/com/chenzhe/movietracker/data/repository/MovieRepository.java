@@ -54,8 +54,26 @@ public final class MovieRepository {
 
     private static final MovieRepository INSTANCE = new MovieRepository();
 
+    /** 热门列表一次连取的页数（合并去重后约 40 部，够首页网格刷两屏）。 */
+    private static final int POPULAR_PAGES = 2;
+
     /** 本地示例数据的执行线程，避免在主线程 sleep 或读取数据。 */
     private final ExecutorService mockExecutor = Executors.newCachedThreadPool();
+
+    /** 多页串行同步请求的执行线程（Retrofit execute() 不能在主线程跑）。 */
+    private final ExecutorService ioExecutor = Executors.newCachedThreadPool();
+
+    /**
+     * 把结果贴回主线程（与 enqueue 行为一致）。JVM 单测里没有 Android 主循环，
+     * 此时退化为直接回调，保证纯逻辑测试可跑。
+     */
+    private void postToMain(Runnable action) {
+        try {
+            new android.os.Handler(android.os.Looper.getMainLooper()).post(action);
+        } catch (RuntimeException | Error e) {
+            action.run();
+        }
+    }
 
     private MovieRepository() {
     }
@@ -65,7 +83,8 @@ public final class MovieRepository {
     }
 
     /**
-     * 拉取热门影视列表。
+     * 拉取热门影视列表：连取 {@value #POPULAR_PAGES} 页并按 id 去重合并，
+     * 让首页网格一次就有约 40 部可刷；第 2 页失败不影响第 1 页展示。
      *
      * @return 可用于取消本次请求的句柄
      */
@@ -73,8 +92,143 @@ public final class MovieRepository {
         if (!ApiConfig.hasApiKey()) {
             return loadMockPopular(callback);
         }
+        return enqueuePaged(callback,
+                page -> TMDbClient.api().getPopularMovies(ApiConfig.API_KEY, ApiConfig.LANGUAGE, page),
+                POPULAR_PAGES);
+    }
+
+    /**
+     * 正在热映（首页「最近热映」横滑区）。失败只影响这一个小区块，
+     * 调用方拿到 onError 时直接隐藏该区即可。
+     */
+    public Handle loadNowPlaying(ResultCallback<List<Movie>> callback) {
+        if (!ApiConfig.hasApiKey()) {
+            Future<?> future = mockExecutor.submit(() -> {
+                sleepQuietly(400L);
+                if (Thread.currentThread().isInterrupted()) {
+                    return;
+                }
+                if (MockScenario.current() == MockScenario.Mode.ERROR) {
+                    callback.onError("模拟网络异常：无法连接 TMDb（当前为示例数据模式）");
+                } else {
+                    List<Movie> all = MockMovies.popular();
+                    callback.onSuccess(new ArrayList<>(all.subList(0, Math.min(6, all.size()))));
+                }
+            });
+            return () -> future.cancel(true);
+        }
         return enqueueListCall(TMDbClient.api()
-                .getPopularMovies(ApiConfig.API_KEY, ApiConfig.LANGUAGE, 1), callback);
+                .getNowPlaying(ApiConfig.API_KEY, ApiConfig.LANGUAGE, 1), callback);
+    }
+
+    /** 相似电影（详情页推荐区）。mock 模式返回片单里除自己之外的前 6 部。 */
+    public Handle loadSimilarMovies(int movieId, ResultCallback<List<Movie>> callback) {
+        if (!ApiConfig.hasApiKey()) {
+            Future<?> future = mockExecutor.submit(() -> {
+                sleepQuietly(350L);
+                if (Thread.currentThread().isInterrupted()) {
+                    return;
+                }
+                if (MockScenario.current() == MockScenario.Mode.ERROR) {
+                    callback.onError("模拟网络异常：无法连接 TMDb（当前为示例数据模式）");
+                    return;
+                }
+                List<Movie> similar = new ArrayList<>();
+                for (Movie movie : MockMovies.popular()) {
+                    if (movie.getId() != movieId) {
+                        similar.add(movie);
+                    }
+                }
+                callback.onSuccess(similar.subList(0, Math.min(6, similar.size())));
+            });
+            return () -> future.cancel(true);
+        }
+        return enqueueListCall(TMDbClient.api()
+                .getSimilarMovies(movieId, ApiConfig.API_KEY, ApiConfig.LANGUAGE, 1), callback);
+    }
+
+    /**
+     * 多页合并执行器：串行请求 page 1..pages，按 id 去重拼接。
+     * 用同步 execute() 而不是两次 enqueue 回调套娃，取消与错误翻译都集中在这里。
+     */
+    private Handle enqueuePaged(ResultCallback<List<Movie>> callback,
+                                java.util.function.IntFunction<Call<MovieListResponse>> pageFactory,
+                                int pages) {
+        java.util.concurrent.atomic.AtomicBoolean cancelled = new java.util.concurrent.atomic.AtomicBoolean();
+        List<Call<MovieListResponse>> inflight = Collections.synchronizedList(new ArrayList<>());
+        Future<?> future = ioExecutor.submit(() -> {
+            List<Movie> merged = new ArrayList<>();
+            java.util.Set<Integer> seen = new java.util.HashSet<>();
+            boolean offline = false;
+            String error = null;
+            try {
+                for (int page = 1; page <= pages; page++) {
+                    Call<MovieListResponse> call = pageFactory.apply(page);
+                    inflight.add(call);
+                    try {
+                        Response<MovieListResponse> response = call.execute();
+                        MovieListResponse body = response.body();
+                        if (!response.isSuccessful() || body == null) {
+                            if (page == 1) {
+                                error = "服务器返回异常（HTTP " + response.code() + "）";
+                            }
+                            break; // 后续页失败：保住已合并的部分
+                        }
+                        offline |= isOffline(response);
+                        List<Movie> results = body.getResults();
+                        if (results != null) {
+                            for (Movie movie : results) {
+                                if (movie != null && seen.add(movie.getId())) {
+                                    merged.add(movie);
+                                }
+                            }
+                        }
+                    } catch (IOException e) {
+                        if (call.isCanceled() || cancelled.get()) {
+                            return;
+                        }
+                        if (page == 1) {
+                            error = friendlyMessage(e);
+                        }
+                        break;
+                    } finally {
+                        inflight.remove(call);
+                    }
+                }
+            } catch (RuntimeException e) {
+                // submit() 里的异常会被 Future 静默吞掉：不接住的话回调永远不来，UI 卡在加载圈
+                try {
+                    android.util.Log.e("MovieRepository", "paged load failed", e);
+                } catch (RuntimeException | Error ignored) {
+                    // JVM 单测无 Android 运行时，日志失败不影响降级
+                }
+                error = friendlyMessage(e);
+            }
+            if (cancelled.get()) {
+                return;
+            }
+            final List<Movie> data = merged;
+            final boolean fromOffline = offline;
+            final String failure = error;
+            postToMain(() -> {
+                if (failure != null) {
+                    callback.onError(failure);
+                } else if (fromOffline) {
+                    callback.onOfflineSuccess(data);
+                } else {
+                    callback.onSuccess(data);
+                }
+            });
+        });
+        return () -> {
+            cancelled.set(true);
+            synchronized (inflight) {
+                for (Call<MovieListResponse> call : inflight) {
+                    call.cancel();
+                }
+            }
+            future.cancel(true);
+        };
     }
 
     /**

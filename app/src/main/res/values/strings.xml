@@ -139,4 +139,11 @@
     <string name="detail_score_votes">%1$d 人评</string>
     <string name="detail_share">分享给朋友</string>
     <string name="share_text">《%1$s》★ %2$s — 影视追踪</string>
+
+    <!-- 分类筛选 / 最近热映 / 相似电影 -->
+    <string name="genre_all">全部</string>
+    <string name="genre_empty_title">该分类暂无影片</string>
+    <string name="genre_empty_desc">当前列表里没有这个类型的片子，换个分类试试</string>
+    <string name="section_hot_title">最近热映</string>
+    <string name="section_similar_title">相似电影</string>
 </resources>

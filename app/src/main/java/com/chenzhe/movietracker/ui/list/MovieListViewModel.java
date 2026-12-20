@@ -29,7 +29,11 @@ public class MovieListViewModel extends ViewModel {
     private final MutableLiveData<String> activeQuery = new MutableLiveData<>("");
     private final MutableLiveData<Boolean> offlineHint = new MutableLiveData<>(false);
 
+    /** 首页「最近热映」横滑区数据；null/空 = 该区隐藏（失败不影响主列表）。 */
+    private final MutableLiveData<List<Movie>> nowPlaying = new MutableLiveData<>();
+
     private MovieRepository.Handle requestHandle;
+    private MovieRepository.Handle nowPlayingHandle;
 
     private final Handler mainHandler = new Handler(Looper.getMainLooper());
     private Runnable pendingSearch;
@@ -41,6 +45,38 @@ public class MovieListViewModel extends ViewModel {
     /** 当前列表是否来自离线缓存（网络失败后的降级数据），视图层据此显示提示条。 */
     public LiveData<Boolean> getOfflineHint() {
         return offlineHint;
+    }
+
+    /** 「最近热映」区数据。 */
+    public LiveData<List<Movie>> getNowPlaying() {
+        return nowPlaying;
+    }
+
+    /**
+     * 拉取正在热映。与主列表请求互不干扰：它失败只让横滑区隐藏，
+     * 也不改写 offlineHint（主列表才是离线态的判据）。
+     */
+    public void loadNowPlaying() {
+        if (nowPlayingHandle != null) {
+            nowPlayingHandle.cancel();
+        }
+        nowPlayingHandle = MovieRepository.get().loadNowPlaying(
+                new MovieRepository.ResultCallback<List<Movie>>() {
+                    @Override
+                    public void onSuccess(List<Movie> data) {
+                        nowPlaying.postValue(data);
+                    }
+
+                    @Override
+                    public void onOfflineSuccess(List<Movie> data) {
+                        nowPlaying.postValue(data);
+                    }
+
+                    @Override
+                    public void onError(String message) {
+                        nowPlaying.postValue(java.util.Collections.emptyList());
+                    }
+                });
     }
 
     /** 加载热门影视列表；重复调用会先取消上一次未完成的请求。 */
@@ -141,6 +177,10 @@ public class MovieListViewModel extends ViewModel {
         if (requestHandle != null) {
             requestHandle.cancel();
             requestHandle = null;
+        }
+        if (nowPlayingHandle != null) {
+            nowPlayingHandle.cancel();
+            nowPlayingHandle = null;
         }
     }
 
