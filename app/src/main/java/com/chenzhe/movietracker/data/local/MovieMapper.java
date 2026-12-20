@@ -58,6 +58,23 @@ public final class MovieMapper {
         return movie;
     }
 
+    /**
+     * 实体 → 详情模型：断网且 HTTP 缓存里也没有详情时的兜底。
+     * 片长 / 票房等只存在于接口的字段留空，类型用内置 id→中文名映射还原。
+     */
+    public static MovieDetail toDetail(MovieEntity entity) {
+        if (entity == null) {
+            return null;
+        }
+        List<Genre> genres = new ArrayList<>();
+        for (int id : parseIds(entity.getGenreIds())) {
+            genres.add(new Genre(com.chenzhe.movietracker.domain.stats.GenreNames.nameOf(id)));
+        }
+        return new MovieDetail(entity.getId(), entity.getTitle(), entity.getPosterPath(),
+                null, entity.getReleaseDate(), 0, entity.getVoteAverage(), 0,
+                null, entity.getOverview(), genres);
+    }
+
     /** [28, 12] → "28,12"；空列表返回 null（列值保持 NULL，而不是空串）。 */
     private static String joinIds(List<Integer> ids) {
         if (ids == null || ids.isEmpty()) {

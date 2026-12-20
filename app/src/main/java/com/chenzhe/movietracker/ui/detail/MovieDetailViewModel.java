@@ -9,6 +9,7 @@ import androidx.lifecycle.MediatorLiveData;
 import androidx.lifecycle.MutableLiveData;
 
 import com.chenzhe.movietracker.data.local.MovieMapper;
+import com.chenzhe.movietracker.data.local.entity.MovieEntity;
 import com.chenzhe.movietracker.data.local.entity.ReminderEntity;
 import com.chenzhe.movietracker.data.model.MovieDetail;
 import com.chenzhe.movietracker.data.repository.MovieRepository;
@@ -29,6 +30,10 @@ public class MovieDetailViewModel extends AndroidViewModel {
     private final MutableLiveData<Boolean> offlineHint = new MutableLiveData<>(false);
 
     private MovieRepository.Handle requestHandle;
+
+    /** 详情失败时查本地库的兜底线程（Room 查询不能上主线程）。 */
+    private final java.util.concurrent.ExecutorService ioExecutor =
+            java.util.concurrent.Executors.newSingleThreadExecutor();
 
     /**
      * 当前已绑定本地状态（看单/评分）的影视 id。
@@ -107,8 +112,19 @@ public class MovieDetailViewModel extends AndroidViewModel {
 
                     @Override
                     public void onError(String message) {
-                        offlineHint.postValue(false);
-                        state.postValue(UiState.error(message));
+                        // 网络与 HTTP 缓存都拿不到：若这部电影在本地库（看单/评分/提醒留档），
+                        // 用本地数据兜底渲染，而不是整页报错
+                        ioExecutor.execute(() -> {
+                            MovieEntity entity = com.chenzhe.movietracker.data.local.AppDatabase
+                                    .get(getApplication()).movieDao().findById(movieId);
+                            if (entity != null) {
+                                offlineHint.postValue(true);
+                                state.postValue(UiState.success(MovieMapper.toDetail(entity)));
+                            } else {
+                                offlineHint.postValue(false);
+                                state.postValue(UiState.error(message));
+                            }
+                        });
                     }
                 });
     }
@@ -214,5 +230,6 @@ public class MovieDetailViewModel extends AndroidViewModel {
     protected void onCleared() {
         super.onCleared();
         cancelRequest();
+        ioExecutor.shutdownNow();
     }
 }
