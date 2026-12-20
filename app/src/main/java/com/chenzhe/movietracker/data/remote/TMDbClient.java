@@ -31,7 +31,7 @@ import retrofit2.converter.gson.GsonConverterFactory;
 public final class TMDbClient {
 
     /** 在线缓存有效期：5 分钟内重复进首页直接吃缓存，不再打网络。 */
-    private static final int FRESH_MAX_AGE_SECONDS = 300;
+    public static final int FRESH_MAX_AGE_SECONDS = 300;
 
     /** 断网时允许回看的最大过期时长：30 天内的缓存都能兜底展示。 */
     private static final int OFFLINE_MAX_STALE_SECONDS = 30 * 24 * 60 * 60;

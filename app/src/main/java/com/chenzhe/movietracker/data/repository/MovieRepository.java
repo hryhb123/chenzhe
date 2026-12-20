@@ -226,9 +226,19 @@ public final class MovieRepository {
         return () -> future.cancel(true);
     }
 
-    /** 网络层降级标记：STALE_IF_ERROR 拦截器给缓存响应打的头。 */
+    /** 网络层降级标记：缓存响应（STALE_IF_ERROR 兜底头 或 OkHttp 断网直返过期缓存）。 */
     private static boolean isOffline(retrofit2.Response<?> response) {
-        return "1".equals(response.raw().header("X-MT-Offline"));
+        okhttp3.Response raw = response.raw();
+        if ("1".equals(raw.header("X-MT-Offline"))) {
+            return true;
+        }
+        // OkHttp 内置缓存在「条目过期 + 重连失败」时直接返回旧响应，不经过
+        // STALE_IF_ERROR 兜底路径（没有标记头），用响应年龄补认：超过新鲜期
+        // 还只有 cacheResponse 没有 networkResponse 的，就是断网降级。
+        return raw.networkResponse() == null
+                && raw.cacheResponse() != null
+                && System.currentTimeMillis() - raw.receivedResponseAtMillis()
+                        > com.chenzhe.movietracker.data.remote.TMDbClient.FRESH_MAX_AGE_SECONDS * 1000L;
     }
 
     /** 把底层异常翻译成用户能看懂的提示，避免把堆栈直接甩给用户。包内可见以便单测。 */
